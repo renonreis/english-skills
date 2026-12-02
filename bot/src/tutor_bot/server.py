@@ -1,0 +1,107 @@
+"""The bot's HTTP surface on 127.0.0.1 (spec 0001).
+
+GET /health, POST /api/offer, PATCH /api/offer. Every request needs the per
+launch bearer token, the loopback Host, and (when a browser sends one) an
+Origin from the Tauri window. Only one conversation runs at a time.
+"""
+
+import asyncio
+import hmac
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from loguru import logger
+from pipecat.transports.smallwebrtc.request_handler import (
+    ConnectionMode,
+    IceCandidate,
+    SmallWebRTCPatchRequest,
+    SmallWebRTCRequest,
+    SmallWebRTCRequestHandler,
+)
+
+from . import readiness
+from .config import Config
+from .pipeline import run_session
+
+TAURI_ORIGINS = ["tauri://localhost", "http://tauri.localhost", "http://localhost:1420"]
+
+
+def create_app(config: Config) -> FastAPI:
+    state = readiness.Readiness()
+    # No ICE servers: host candidates on loopback are all a local session needs.
+    webrtc = SmallWebRTCRequestHandler(ice_servers=[], connection_mode=ConnectionMode.SINGLE)
+    sessions: set[asyncio.Task] = set()
+    allowed_hosts = {f"127.0.0.1:{config.port}", f"localhost:{config.port}"}
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        async def load():
+            try:
+                await asyncio.to_thread(readiness.load_speech_models, config)
+                state.models_loaded = True
+            except Exception as e:
+                logger.error(str(e))
+                state.load_error = str(e)
+
+        loader = asyncio.create_task(load())
+        yield
+        loader.cancel()
+        await webrtc.close()
+
+    app = FastAPI(lifespan=lifespan)
+
+    @app.middleware("http")
+    async def guard(request: Request, call_next):
+        if request.method == "OPTIONS":
+            return await call_next(request)
+        if request.headers.get("host") not in allowed_hosts:
+            return JSONResponse({"detail": "bad host"}, status_code=403)
+        origin = request.headers.get("origin")
+        if origin and origin not in TAURI_ORIGINS:
+            return JSONResponse({"detail": "bad origin"}, status_code=403)
+        sent = request.headers.get("authorization", "").removeprefix("Bearer ")
+        if not hmac.compare_digest(sent, config.token):
+            return JSONResponse({"detail": "bad token"}, status_code=401)
+        return await call_next(request)
+
+    # Added after the guard so it wraps it: preflights and error answers carry CORS headers.
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=TAURI_ORIGINS,
+        allow_methods=["GET", "POST", "PATCH"],
+        allow_headers=["authorization", "content-type"],
+    )
+
+    @app.get("/health")
+    async def health():
+        return await readiness.health(config, state)
+
+    @app.post("/api/offer")
+    async def offer(request: Request):
+        status = await readiness.health(config, state)
+        if status["status"] != "ready":
+            raise HTTPException(status_code=503, detail=status)
+        body = SmallWebRTCRequest.from_dict(await request.json())
+        if not body.pc_id and any(not t.done() for t in sessions):
+            raise HTTPException(status_code=409, detail="a session is already live")
+
+        async def start(connection):
+            task = asyncio.create_task(run_session(connection, config))
+            sessions.add(task)
+            task.add_done_callback(sessions.discard)
+
+        return await webrtc.handle_web_request(body, start)
+
+    @app.patch("/api/offer")
+    async def ice(request: Request):
+        data = await request.json()
+        patch = SmallWebRTCPatchRequest(
+            pc_id=data["pc_id"],
+            candidates=[IceCandidate(**c) for c in data.get("candidates", [])],
+        )
+        await webrtc.handle_patch_request(patch)
+        return {"status": "ok"}
+
+    return app

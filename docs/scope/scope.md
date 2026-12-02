@@ -30,9 +30,9 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 Decide the local voice pipeline, the window shell, how the two talk, which local models run speech and chat, and how the app starts and stops the pipeline process. Scaffold a runnable project from it.
 **Done when:** the stack is recorded in a spec (with a latency target from end of speech to first spoken word), and the empty window opens on your Mac and reaches a running pipeline process that reports healthy.
 - [x] Decide the stack (spec): `/architect stack & architecture`
-- [ ] Scaffold from the decision: `/develop stack & architecture`
+- [x] Scaffold from the decision: `/develop stack & architecture`
 - [ ] Verify it: `/check verify stack & architecture`
-Spec [0001](../specs/0001-stack-architecture/index.md)
+Spec [0001](../specs/0001-stack-architecture/index.md) · code in `bot/`, `app/`, `scripts/`
 
 ### 2. Coding standards & tooling
 Capture conventions from the real scaffolded project, then install lint, format, and pre-commit for both the pipeline code and the window code.

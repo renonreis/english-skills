@@ -1,7 +1,7 @@
 # 0001. Local voice pipeline behind a thin Tauri window
 
 **Date**: 2026-12-02
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 

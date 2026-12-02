@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# One time setup for English Skills (spec 0001): Python env, speech models,
+# the chat model, and the app's config file with absolute paths (an app
+# opened from Finder does not see your terminal's PATH).
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+LLM_MODEL="${LLM_MODEL:-qwen3.5:4b}"
+CONFIG_DIR="$HOME/Library/Application Support/english-skills"
+
+need() { command -v "$1" >/dev/null || { echo "Missing $1: $2" >&2; exit 1; }; }
+need uv "brew install uv"
+need ollama "install Ollama from https://ollama.com"
+
+echo "1/4 Python environment"
+(cd "$ROOT/bot" && uv sync --quiet)
+PY="$ROOT/bot/.venv/bin/python"
+
+echo "2/4 Speech models (Whisper, Kokoro, Silero, Smart Turn)"
+HF_HUB_OFFLINE=0 "$PY" - <<'PY'
+from huggingface_hub import snapshot_download
+from pipecat.services.kokoro.tts import KOKORO_CACHE_DIR, _ensure_model_files
+from tutor_bot.config import WHISPER_REPO
+
+snapshot_download(WHISPER_REPO)
+_ensure_model_files(KOKORO_CACHE_DIR / "kokoro-v1.0.onnx", KOKORO_CACHE_DIR / "voices-v1.0.bin")
+# Silero and Smart Turn v3 ship inside the pipecat package; nothing to fetch.
+print("   speech models ready")
+PY
+
+echo "3/4 Chat model $LLM_MODEL"
+if ! curl -sf http://127.0.0.1:11434/api/tags >/dev/null; then
+  echo "   Ollama is not running. Start it (open the Ollama app or run 'ollama serve') and run setup again." >&2
+  exit 1
+fi
+ollama pull "$LLM_MODEL"
+
+echo "4/4 App config"
+mkdir -p "$CONFIG_DIR"
+cat > "$CONFIG_DIR/config.toml" <<TOML
+# Written by scripts/setup. Absolute paths the app uses to start the bot.
+repo = "$ROOT"
+python = "$PY"
+ollama = "$(command -v ollama)"
+llm_model = "$LLM_MODEL"
+TOML
+echo "   wrote $CONFIG_DIR/config.toml"
+echo "Setup done."

@@ -1,0 +1,210 @@
+"""One conversation: the SmallWebRTC connection in, the Pipecat pipeline, audio out.
+
+    mic -> Silero VAD + Smart Turn v3 -> MLX Whisper -> Ollama chat -> Kokoro -> speaker
+
+Barge in is Pipecat's default: speaking while the tutor talks stops it.
+"""
+
+import asyncio
+import time
+
+from loguru import logger
+from pipecat.audio.vad.silero import SileroVADAnalyzer
+from pipecat.audio.vad.vad_analyzer import VADParams
+from pipecat.frames.frames import (
+    BotStartedSpeakingFrame,
+    BotStoppedSpeakingFrame,
+    Frame,
+    LLMRunFrame,
+    TranscriptionFrame,
+    TTSSpeakFrame,
+    VADUserStartedSpeakingFrame,
+)
+from pipecat.observers.user_bot_latency_observer import UserBotLatencyObserver
+from pipecat.pipeline.pipeline import Pipeline
+from pipecat.pipeline.worker import PipelineParams, PipelineWorker
+from pipecat.processors.aggregators.llm_context import LLMContext
+from pipecat.processors.aggregators.llm_response_universal import (
+    LLMContextAggregatorPair,
+    LLMUserAggregatorParams,
+)
+from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
+from pipecat.services.kokoro.tts import KokoroTTSService
+from pipecat.services.ollama.llm import OLLamaLLMService
+from pipecat.services.whisper.stt import WhisperSTTServiceMLX
+from pipecat.transports.base_transport import TransportParams
+from pipecat.transports.smallwebrtc.connection import SmallWebRTCConnection
+from pipecat.transports.smallwebrtc.transport import SmallWebRTCTransport
+from pipecat.workers.runner import WorkerRunner
+
+from .config import SYSTEM_PROMPT, Config
+
+# Read aloud by the echo test: long enough to cover about 30 seconds of speech.
+ECHO_TEST_TEXT = (
+    "This is the echo test. Please stay quiet while I talk for about thirty seconds. "
+    "I am checking whether the microphone hears my own voice through the speakers. "
+    "If the echo cancellation works, the voice detector stays silent the whole time. "
+    "Learning a language takes patience, curiosity, and a lot of small conversations. "
+    "Every short chat builds the habit of thinking in English instead of translating. "
+    "Mistakes are part of the process, and hearing the right version helps you remember it. "
+    "Thank you for staying quiet. The echo test is almost finished now. That is all."
+)
+
+# How long after the tutor starts speaking a voice start counts as echo, not you.
+ECHO_GRACE_SECS = 2.0
+
+
+class EchoWatch(FrameProcessor):
+    """Notices voice starts while the tutor speaks that never become words.
+
+    Sits right after STT. A VAD start during bot speech with no transcript
+    within ECHO_GRACE_SECS is reported to the window as `echo_suspected`.
+
+    The echo test (spec 0001, AC-6) waits until the tutor is quiet, reads
+    ECHO_TEST_TEXT aloud, counts every VAD start while it plays, and reports
+    `echo_test_result`. A pause shorter than ECHO_GRACE_SECS between two
+    sentences does not end the test.
+    """
+
+    def __init__(self, notify):
+        super().__init__()
+        self._notify = notify
+        self._bot_speaking = False
+        self._pending: float | None = None
+        # idle -> waiting (tutor still talking) -> queued (text sent) -> running
+        self._test = "idle"
+        self._test_starts = 0
+        self._finish: asyncio.Task | None = None
+
+    async def start_echo_test(self) -> None:
+        self._test_starts = 0
+        if self._bot_speaking:
+            self._test = "waiting"
+        else:
+            await self._speak_test_text()
+
+    async def _speak_test_text(self) -> None:
+        self._test = "queued"
+        await self.push_frame(TTSSpeakFrame(ECHO_TEST_TEXT, append_to_context=False))
+
+    async def _finish_later(self) -> None:
+        await asyncio.sleep(ECHO_GRACE_SECS)
+        self._test = "idle"
+        logger.info(f"Echo test finished: {self._test_starts} voice starts")
+        await self._notify({"type": "echo_test_result", "vad_starts": self._test_starts})
+
+    async def process_frame(self, frame: Frame, direction: FrameDirection):
+        await super().process_frame(frame, direction)
+        now = time.monotonic()
+        if isinstance(frame, BotStartedSpeakingFrame):
+            self._bot_speaking = True
+            if self._finish is not None:
+                self._finish.cancel()
+                self._finish = None
+            if self._test == "queued":
+                self._test = "running"
+                logger.info("Echo test started")
+        elif isinstance(frame, BotStoppedSpeakingFrame):
+            self._bot_speaking = False
+            if self._test == "waiting":
+                await self._speak_test_text()
+            elif self._test == "running" and self._finish is None:
+                self._finish = asyncio.create_task(self._finish_later())
+        elif isinstance(frame, VADUserStartedSpeakingFrame):
+            if self._test == "running":
+                self._test_starts += 1
+                logger.info("Echo test: voice start detected while the tutor spoke")
+            elif self._bot_speaking:
+                self._pending = now
+        elif isinstance(frame, TranscriptionFrame) and frame.text.strip():
+            self._pending = None
+        if self._pending is not None and now - self._pending > ECHO_GRACE_SECS:
+            self._pending = None
+            logger.info("Echo suspected: voice start during tutor speech with no words")
+            await self._notify({"type": "echo_suspected"})
+        await self.push_frame(frame, direction)
+
+
+async def run_session(connection: SmallWebRTCConnection, config: Config) -> None:
+    transport = SmallWebRTCTransport(
+        webrtc_connection=connection,
+        params=TransportParams(audio_in_enabled=True, audio_out_enabled=True),
+    )
+
+    stt = WhisperSTTServiceMLX(settings=WhisperSTTServiceMLX.Settings(model=config.whisper_repo))
+    llm = OLLamaLLMService(
+        base_url=config.ollama_base_url,
+        settings=OLLamaLLMService.Settings(
+            model=config.llm_model,
+            system_instruction=SYSTEM_PROMPT,
+            # Qwen 3.5 thinks for seconds before answering unless told not to
+            # (measured 2026-12-02: 11 s with thinking, 0.44 s without).
+            extra={"reasoning_effort": "none"},
+        ),
+    )
+    tts = KokoroTTSService(settings=KokoroTTSService.Settings(voice=config.tts_voice))
+
+    vad = SileroVADAnalyzer(
+        params=VADParams(
+            confidence=config.vad_confidence,
+            start_secs=config.vad_start_secs,
+            stop_secs=config.vad_stop_secs,
+            min_volume=config.vad_min_volume,
+        )
+    )
+    context = LLMContext()
+    user_agg, assistant_agg = LLMContextAggregatorPair(
+        context, user_params=LLMUserAggregatorParams(vad_analyzer=vad)
+    )
+
+    worker: PipelineWorker | None = None
+
+    async def notify(data: dict) -> None:
+        if worker is not None:
+            await worker.rtvi.send_server_message(data)
+
+    echo = EchoWatch(notify)
+
+    pipeline = Pipeline([
+        transport.input(),
+        stt,
+        echo,
+        user_agg,
+        llm,
+        tts,
+        transport.output(),
+        assistant_agg,
+    ])
+
+    latency = UserBotLatencyObserver()
+
+    @latency.event_handler("on_latency_measured")
+    async def on_latency(_observer, seconds: float):
+        # Measured from the VAD stop; the silence before it (stop_secs) is added back.
+        total = seconds + config.vad_stop_secs
+        logger.info(f"Turn latency: {total:.2f}s from end of speech to first audio")
+
+    worker = PipelineWorker(
+        pipeline,
+        params=PipelineParams(enable_metrics=True),
+        observers=[latency],
+    )
+
+    @worker.rtvi.event_handler("on_client_ready")
+    async def on_client_ready(_rtvi):
+        context.add_message({"role": "user", "content": "Greet me in one short sentence and ask how my day is going."})
+        await worker.queue_frames([LLMRunFrame()])
+
+    @worker.rtvi.event_handler("on_client_message")
+    async def on_client_message(_rtvi, message):
+        if message.type == "echo_test":
+            await echo.start_echo_test()
+
+    @transport.event_handler("on_client_disconnected")
+    async def on_client_disconnected(_transport, _client):
+        logger.info("Client disconnected")
+        await worker.cancel()
+
+    runner = WorkerRunner(handle_sigint=False)
+    await runner.add_workers(worker)
+    await runner.run()
