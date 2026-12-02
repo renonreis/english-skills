@@ -16,10 +16,15 @@ from pipecat.frames.frames import (
     BotStoppedSpeakingFrame,
     Frame,
     LLMRunFrame,
+    LLMTextFrame,
     TranscriptionFrame,
+    TTSAudioRawFrame,
     TTSSpeakFrame,
+    UserStoppedSpeakingFrame,
     VADUserStartedSpeakingFrame,
+    VADUserStoppedSpeakingFrame,
 )
+from pipecat.observers.base_observer import BaseObserver, FramePushed
 from pipecat.observers.user_bot_latency_observer import UserBotLatencyObserver
 from pipecat.pipeline.pipeline import Pipeline
 from pipecat.pipeline.worker import PipelineParams, PipelineWorker
@@ -49,6 +54,14 @@ ECHO_TEST_TEXT = (
     "Mistakes are part of the process, and hearing the right version helps you remember it. "
     "Thank you for staying quiet. The echo test is almost finished now. That is all."
 )
+
+# Worst case time from end of speech to the final Whisper transcript. The
+# turn waits for the transcript up to this long. Pipecat's default (1.0 s) is
+# shorter than MLX large-v3-turbo needs (about 1.1 s warm, plus VAD stop), so
+# turns closed before the words arrived, then the late transcript opened a
+# second turn and interrupted the reply (measured 2026-12-02). The normal path
+# ends as soon as the transcript arrives; this is only the safety net.
+WHISPER_P99_SECS = 2.5
 
 # How long after the tutor starts speaking a voice start counts as echo, not you.
 ECHO_GRACE_SECS = 2.0
@@ -125,13 +138,51 @@ class EchoWatch(FrameProcessor):
         await self.push_frame(frame, direction)
 
 
+class TurnTimer(BaseObserver):
+    """Logs when each stage of a turn finished, counted from the end of speech.
+
+    The zero point is the last VAD stop before the turn ended, so the numbers
+    add up to the latency budget in spec 0001 (minus the VAD stop silence).
+    """
+
+    def __init__(self):
+        super().__init__()
+        self._turn: dict[str, float] | None = None
+
+    async def on_push_frame(self, data: FramePushed):
+        if not data.first_push:
+            return
+        frame, now = data.frame, time.monotonic()
+        if isinstance(frame, VADUserStoppedSpeakingFrame):
+            self._turn = {"t0": now}
+        elif self._turn is None:
+            return
+        elif isinstance(frame, TranscriptionFrame):
+            self._turn.setdefault("stt_final" if frame.finalized else "stt", now)
+        elif isinstance(frame, UserStoppedSpeakingFrame):
+            self._turn.setdefault("turn_end", now)
+        elif isinstance(frame, LLMTextFrame):
+            self._turn.setdefault("llm_first_text", now)
+        elif isinstance(frame, TTSAudioRawFrame):
+            self._turn.setdefault("tts_first_audio", now)
+        elif isinstance(frame, BotStartedSpeakingFrame):
+            turn, self._turn = self._turn, None
+            turn["bot_speaking"] = now
+            t0 = turn.pop("t0")
+            stages = ", ".join(f"{k} +{v - t0:.2f}s" for k, v in sorted(turn.items(), key=lambda kv: kv[1]))
+            logger.info(f"Turn timing: {stages}")
+
+
 async def run_session(connection: SmallWebRTCConnection, config: Config) -> None:
     transport = SmallWebRTCTransport(
         webrtc_connection=connection,
         params=TransportParams(audio_in_enabled=True, audio_out_enabled=True),
     )
 
-    stt = WhisperSTTServiceMLX(settings=WhisperSTTServiceMLX.Settings(model=config.whisper_repo))
+    stt = WhisperSTTServiceMLX(
+        settings=WhisperSTTServiceMLX.Settings(model=config.whisper_repo),
+        ttfs_p99_latency=WHISPER_P99_SECS,
+    )
     llm = OLLamaLLMService(
         base_url=config.ollama_base_url,
         settings=OLLamaLLMService.Settings(
@@ -187,7 +238,7 @@ async def run_session(connection: SmallWebRTCConnection, config: Config) -> None
     worker = PipelineWorker(
         pipeline,
         params=PipelineParams(enable_metrics=True),
-        observers=[latency],
+        observers=[latency, TurnTimer()],
     )
 
     @worker.rtvi.event_handler("on_client_ready")
