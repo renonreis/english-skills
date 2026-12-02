@@ -22,6 +22,7 @@ from pipecat.transports.smallwebrtc.request_handler import (
 
 from . import readiness
 from .config import Config
+from .ollama_server import PrivateOllama, find_binary
 from .pipeline import run_session
 
 TAURI_ORIGINS = ["tauri://localhost", "http://tauri.localhost", "http://localhost:1420"]
@@ -29,6 +30,7 @@ TAURI_ORIGINS = ["tauri://localhost", "http://tauri.localhost", "http://localhos
 
 def create_app(config: Config) -> FastAPI:
     state = readiness.Readiness()
+    ollama = PrivateOllama(find_binary(config.ollama_bin))
     # No ICE servers: host candidates on loopback are all a local session needs.
     webrtc = SmallWebRTCRequestHandler(ice_servers=[], connection_mode=ConnectionMode.SINGLE)
     sessions: set[asyncio.Task] = set()
@@ -36,11 +38,14 @@ def create_app(config: Config) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
+        starting = asyncio.create_task(ollama.start())
         readiness.start_loading(config, state)
         yield
+        starting.cancel()
         if state.loader is not None:
             state.loader.cancel()
         await webrtc.close()
+        await ollama.stop()
 
     app = FastAPI(lifespan=lifespan)
 
@@ -68,11 +73,11 @@ def create_app(config: Config) -> FastAPI:
 
     @app.get("/health")
     async def health():
-        return await readiness.health(config, state)
+        return await readiness.health(config, ollama, state)
 
     @app.post("/api/offer")
     async def offer(request: Request):
-        status = await readiness.health(config, state)
+        status = await readiness.health(config, ollama, state)
         if status["status"] != "ready":
             raise HTTPException(status_code=503, detail=status)
         body = SmallWebRTCRequest.from_dict(await request.json())
@@ -80,7 +85,12 @@ def create_app(config: Config) -> FastAPI:
             raise HTTPException(status_code=409, detail="a session is already live")
 
         async def start(connection):
-            task = asyncio.create_task(run_session(connection, config))
+            async def on_llm_error():
+                # The server or its runner may have died: restart it and warm again.
+                state.warmed_model = None
+                await ollama.ensure_running()
+
+            task = asyncio.create_task(run_session(connection, config, ollama.base_url, on_llm_error))
             sessions.add(task)
             task.add_done_callback(sessions.discard)
 

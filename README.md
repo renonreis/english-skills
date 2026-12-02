@@ -8,7 +8,7 @@ Everything runs on your Mac: a Python voice bot (Pipecat) listens, thinks, and s
 
 You need macOS on Apple Silicon, [uv](https://docs.astral.sh/uv/), [Ollama](https://ollama.com), Rust, and pnpm.
 
-1. Start Ollama, then run the one time setup (downloads about 10 GB of models):
+1. Install Ollama, then run the one time setup (downloads about 9 GB of models). You do not need to keep Ollama running: the app starts its own private Ollama server and stops it when you quit. If you set up before the chat model changed to `qwen3.5:4b-q4_K_M`, run setup again once.
 
    ```bash
    scripts/setup

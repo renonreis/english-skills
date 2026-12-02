@@ -192,14 +192,22 @@ function Status({ phase, speaker, logPath }: { phase: Phase; speaker: Speaker; l
         <div className="status warn">
           <p>
             {phase.health.missing.includes("ollama")
-              ? "Ollama is not running."
-              : phase.health.missing.includes("stt_model")
-                ? "The speech recognition model is not downloaded."
-                : "The chat model is not installed."}
+              ? "Ollama is not installed."
+              : phase.health.missing.includes("ollama_server")
+                ? "The tutor's Ollama server did not start."
+                : phase.health.missing.includes("stt_model")
+                  ? "The speech recognition model is not downloaded."
+                  : "The chat model is not installed."}
           </p>
-          <p>
-            Run <code>{phase.health.fix}</code> in a terminal. This screen recovers by itself.
-          </p>
+          {phase.health.missing.includes("ollama_server") ? (
+            <p>
+              Details are in the bot log ({phase.health.fix}). Quit and open the app again to retry.
+            </p>
+          ) : (
+            <p>
+              Run <code>{phase.health.fix}</code> in a terminal. This screen recovers by itself.
+            </p>
+          )}
         </div>
       );
     case "failed":

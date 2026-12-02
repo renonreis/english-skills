@@ -7,7 +7,8 @@ that matches bot/models.md and spec 0001.
 import os
 from dataclasses import dataclass
 
-DEFAULT_LLM_MODEL = "qwen3.5:4b"
+# GGUF build: its llama.cpp runner can turn the prompt cache off (spec 0001, memory fix).
+DEFAULT_LLM_MODEL = "qwen3.5:4b-q4_K_M"
 DEFAULT_TTS_VOICE = "af_heart"
 PARAKEET_REPO = "mlx-community/parakeet-tdt-0.6b-v2"
 WHISPER_REPO = "mlx-community/whisper-large-v3-turbo-q4"
@@ -33,7 +34,7 @@ def _float(name: str, default: float) -> float:
 class Config:
     port: int
     token: str
-    ollama_base_url: str
+    ollama_bin: str | None
     llm_model: str
     tts_voice: str
     stt_engine: str
@@ -44,11 +45,6 @@ class Config:
     vad_stop_secs: float
     vad_min_volume: float
     parent_pid: int | None
-
-    @property
-    def ollama_root(self) -> str:
-        """Ollama's native API root, without the OpenAI `/v1` suffix."""
-        return self.ollama_base_url.removesuffix("/").removesuffix("/v1")
 
     @property
     def stt_repo(self) -> str:
@@ -67,7 +63,8 @@ def load() -> Config:
     return Config(
         port=int(os.getenv("BOT_PORT", "7860")),
         token=token,
-        ollama_base_url=os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434/v1"),
+        # The app passes the path from config.toml; else ollama is looked up on PATH.
+        ollama_bin=os.getenv("OLLAMA_BIN") or None,
         llm_model=os.getenv("LLM_MODEL", DEFAULT_LLM_MODEL),
         tts_voice=os.getenv("TTS_VOICE", DEFAULT_TTS_VOICE),
         stt_engine=stt_engine,

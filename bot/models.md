@@ -6,7 +6,7 @@ Exact ids the bot uses by default (spec 0001). Change them with the env vars in 
 |---|---|---|---|---|
 | Speech to text (default) | `mlx-community/parakeet-tdt-0.6b-v2` | 4.6 GB on disk, about 1.3 GB in GPU memory | Hugging Face, runs on the GPU through `parakeet-mlx` (bf16) | `STT_ENGINE=parakeet`, `PARAKEET_REPO` |
 | Speech to text (fallback) | `mlx-community/whisper-large-v3-turbo-q4` | 464 MB | Hugging Face, runs on the GPU through MLX; setup downloads it only when selected | `STT_ENGINE=whisper`, `WHISPER_REPO` |
-| Chat | `qwen3.5:4b` | 4.0 GB on disk | Ollama, called with `reasoning_effort: "none"` (thinking off) | `LLM_MODEL` |
+| Chat | `qwen3.5:4b-q4_K_M` (GGUF) | 3.3 GB on disk | Ollama's llama.cpp runner, in the bot's private Ollama server with the RAM prompt cache off; called with `reasoning_effort: "none"` (thinking off) | `LLM_MODEL` |
 | Text to speech | Kokoro v1.0 ONNX, voice `af_heart` | 310 MB + 27 MB voices | GitHub `thewh1teagle/kokoro-onnx`, cached in `~/.cache/pipecat/kokoro-onnx` | `TTS_VOICE` |
 | Voice activity | Silero VAD | bundled | inside `pipecat-ai` | `VAD_*` |
 | Turn end | Smart Turn v3 (`smart-turn-v3.2-cpu`) | bundled | inside `pipecat-ai` | none |
@@ -16,6 +16,10 @@ Exact ids the bot uses by default (spec 0001). Change them with the env vars in 
 Spec 0001 named Gemma 4 E4B (thought to be about 3 GB) with Qwen 3.5 4B as the fallback. On Ollama, `gemma4:e4b` is about 9.6 GB because it carries its audio and vision encoders, which breaks the memory ceiling (AC-7) on a 16 GB Mac. The engineer chose the fallback on 2026-12-02.
 
 Qwen 3.5 thinks before answering by default: 11 s for a five word reply, versus 0.44 s with `reasoning_effort: "none"` (measured 2026-12-02 on the M4).
+
+## Why the GGUF build and not the MLX one (spec 0001, memory fix)
+
+Ollama's MLX runner keeps a snapshot of Qwen 3.5's running state for every distinct prompt and never frees it: about 100 MB per turn, 4.1 to 7.9 GB over 6 short sessions (measured 2026-12-02). The GGUF build runs on llama.cpp, whose RAM prompt cache can be turned off with `LLAMA_ARG_CACHE_RAM=0`; then the runner stayed at 1.36 GB. It answers about 0.13 s later (0.51 s first text against 0.38 s). The bot starts its own Ollama server so that setting always holds. After upgrading from the MLX build, run `scripts/setup` again once, so `config.toml` names the new model.
 
 ## Why Parakeet and not Whisper (spec 0001, latency update)
 

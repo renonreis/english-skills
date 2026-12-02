@@ -25,7 +25,8 @@ async def watch_parent(parent_pid: int, server: uvicorn.Server) -> None:
         if os.getppid() != parent_pid:
             logger.warning("The app is gone; shutting down")
             server.should_exit = True
-            await asyncio.sleep(3)
+            # Shutdown stops the private Ollama (up to 3 s); this is the fallback.
+            await asyncio.sleep(6)
             os._exit(0)
 
 

@@ -1,12 +1,13 @@
 """One conversation: the SmallWebRTC connection in, the Pipecat pipeline, audio out.
 
-    mic -> Silero VAD + Smart Turn v3 -> MLX Whisper -> Ollama chat -> Kokoro -> speaker
+    mic -> Silero VAD + Smart Turn v3 -> Parakeet -> private Ollama chat -> markdown filter + Kokoro -> speaker
 
 Barge in is Pipecat's default: speaking while the tutor talks stops it.
 """
 
 import asyncio
 import time
+from collections.abc import Awaitable, Callable
 
 from loguru import logger
 from pipecat.audio.vad.silero import SileroVADAnalyzer
@@ -14,6 +15,7 @@ from pipecat.audio.vad.vad_analyzer import VADParams
 from pipecat.frames.frames import (
     BotStartedSpeakingFrame,
     BotStoppedSpeakingFrame,
+    ErrorFrame,
     Frame,
     LLMRunFrame,
     LLMTextFrame,
@@ -130,6 +132,20 @@ class EchoWatch(FrameProcessor):
         await self.push_frame(frame, direction)
 
 
+class LLMErrorWatch(BaseObserver):
+    """Calls on_error when the chat service reports an error, so a dead Ollama restarts."""
+
+    def __init__(self, llm, on_error: Callable[[], Awaitable[None]]):
+        super().__init__()
+        self._llm = llm
+        self._on_error = on_error
+
+    async def on_push_frame(self, data: FramePushed):
+        if data.first_push and data.source is self._llm and isinstance(data.frame, ErrorFrame):
+            logger.warning(f"Chat request failed: {data.frame.error}")
+            asyncio.create_task(self._on_error())
+
+
 class TurnTimer(BaseObserver):
     """Logs when each stage of a turn finished, counted from the end of speech.
 
@@ -165,7 +181,12 @@ class TurnTimer(BaseObserver):
             logger.info(f"Turn timing: {stages}")
 
 
-async def run_session(connection: SmallWebRTCConnection, config: Config) -> None:
+async def run_session(
+    connection: SmallWebRTCConnection,
+    config: Config,
+    ollama_url: str,
+    on_llm_error: Callable[[], Awaitable[None]],
+) -> None:
     transport = SmallWebRTCTransport(
         webrtc_connection=connection,
         params=TransportParams(audio_in_enabled=True, audio_out_enabled=True),
@@ -179,7 +200,7 @@ async def run_session(connection: SmallWebRTCConnection, config: Config) -> None
             ttfs_p99_latency=WHISPER_P99_SECS,
         )
     llm = OLLamaLLMService(
-        base_url=config.ollama_base_url,
+        base_url=ollama_url,
         settings=OLLamaLLMService.Settings(
             model=config.llm_model,
             system_instruction=SYSTEM_PROMPT,
@@ -234,7 +255,7 @@ async def run_session(connection: SmallWebRTCConnection, config: Config) -> None
     worker = PipelineWorker(
         pipeline,
         params=PipelineParams(enable_metrics=True),
-        observers=[latency, TurnTimer()],
+        observers=[latency, TurnTimer(), LLMErrorWatch(llm, on_llm_error)],
     )
 
     @worker.rtvi.event_handler("on_client_ready")

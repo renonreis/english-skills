@@ -26,6 +26,7 @@ const KILL_GRACE: Duration = Duration::from_secs(3);
 struct SetupConfig {
     repo: PathBuf,
     python: PathBuf,
+    ollama: Option<PathBuf>,
     llm_model: Option<String>,
 }
 
@@ -130,6 +131,10 @@ impl Bot {
             .process_group(0);
         if let Some(model) = setup.llm_model {
             cmd.env("LLM_MODEL", model);
+        }
+        // The bot runs its own private Ollama server from this binary (spec 0001).
+        if let Some(ollama) = setup.ollama.filter(|p| !p.as_os_str().is_empty()) {
+            cmd.env("OLLAMA_BIN", ollama);
         }
         let child = cmd
             .spawn()

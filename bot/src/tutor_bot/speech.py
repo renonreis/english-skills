@@ -3,7 +3,8 @@
 - ParakeetSTTService: Parakeet TDT on the GPU through parakeet-mlx. Pipecat's
   own Parakeet service calls NVIDIA's hosted API, so this one is local.
 - FirstClauseAggregator and EarlyKokoroTTSService: the tutor starts speaking
-  at the first clause break of each reply instead of the first full stop.
+  at the first clause break of each reply, or after 8 words, instead of the
+  first full stop; markdown never reaches the voice.
 """
 
 import asyncio
@@ -24,6 +25,7 @@ from pipecat.utils.text.simple_text_aggregator import (
     SimpleTextAggregator,
     _LookaheadState,
 )
+from pipecat.utils.text.transforms import strip_markdown
 from pipecat.utils.time import time_now_iso8601
 
 PARAKEET_SAMPLE_RATE = 16000
@@ -44,6 +46,9 @@ MLX_CACHE_LIMIT_BYTES = 256 * 1024 * 1024
 CLAUSE_BREAKS = ",;:"
 FIRST_CHUNK_MIN_WORDS = 2
 FIRST_CHUNK_MIN_CHARS = 12
+# With no clause break, the first chunk ends after this many words: Kokoro
+# synthesizes a whole chunk before it plays any of it, about 65 ms per word.
+FIRST_CHUNK_MAX_WORDS = 8
 
 
 # MLX streams belong to the thread that created them: a model loaded on one
@@ -138,8 +143,9 @@ class FirstClauseAggregator(SimpleTextAggregator):
 
     The first chunk ends at the first `,` `;` or `:` followed by a space, once
     it holds at least FIRST_CHUNK_MIN_WORDS words and FIRST_CHUNK_MIN_CHARS
-    characters, or at the sentence end if that comes first. Every later chunk
-    is a full sentence. `start_reply()` arms the rule again.
+    characters; else at the first whitespace after FIRST_CHUNK_MAX_WORDS
+    complete words; else at the sentence end, whichever comes first. Every
+    later chunk is a full sentence. `start_reply()` arms the rule again.
     """
 
     def __init__(self, **kwargs):
@@ -156,6 +162,12 @@ class FirstClauseAggregator(SimpleTextAggregator):
         chunk = self._text[:-1].strip()
         return len(chunk.split()) >= FIRST_CHUNK_MIN_WORDS and len(chunk) >= FIRST_CHUNK_MIN_CHARS
 
+    def _word_cap_reached(self) -> bool:
+        # The current char is the first whitespace after the cap's last word.
+        if not self._text or not self._text[-1].isspace() or self._text[:-1].rstrip() != self._text[:-1]:
+            return False
+        return len(self._text.split()) >= FIRST_CHUNK_MAX_WORDS
+
     async def aggregate(self, text: str) -> AsyncIterator[Aggregation]:
         if self._aggregation_type == TextType.TOKEN or not self._first_chunk:
             async for aggregation in super().aggregate(text):
@@ -169,7 +181,7 @@ class FirstClauseAggregator(SimpleTextAggregator):
                     yield aggregation
                 return
             self._text += char
-            if self._clause_ready():
+            if self._clause_ready() or self._word_cap_reached():
                 chunk, self._text = self._text[:-1].strip(), ""
                 self._lookahead_state = _LookaheadState.IDLE
                 self._first_chunk = False
@@ -190,7 +202,7 @@ class FirstClauseAggregator(SimpleTextAggregator):
 
 
 class EarlyKokoroTTSService(KokoroTTSService):
-    """Kokoro with the first clause aggregator installed.
+    """Kokoro with the first clause aggregator and the markdown filter installed.
 
     Pipecat 1.17 has no parameter for a custom aggregator, so this replaces the
     private `_text_aggregator` after `__init__`. Check this class on every
@@ -198,7 +210,9 @@ class EarlyKokoroTTSService(KokoroTTSService):
     """
 
     def __init__(self, **kwargs):
-        super().__init__(**kwargs)
+        # The model sometimes writes markdown ("**word**"); Kokoro would read the symbols.
+        # (Pipecat 1.14 replaced MarkdownTextFilter with this transform.)
+        super().__init__(text_transforms=[("*", strip_markdown)], **kwargs)
         self._first_clause = FirstClauseAggregator(
             aggregation_type=self._text_aggregator.aggregation_type,
             language=self._text_aggregator.language,

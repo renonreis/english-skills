@@ -5,7 +5,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-LLM_MODEL="${LLM_MODEL:-qwen3.5:4b}"
+LLM_MODEL="${LLM_MODEL:-qwen3.5:4b-q4_K_M}"
 CONFIG_DIR="$HOME/Library/Application Support/english-skills"
 
 need() { command -v "$1" >/dev/null || { echo "Missing $1: $2" >&2; exit 1; }; }
@@ -32,11 +32,21 @@ print("   speech models ready")
 PY
 
 echo "3/4 Chat model $LLM_MODEL"
-if ! curl -sf http://127.0.0.1:11434/api/tags >/dev/null; then
-  echo "   Ollama is not running. Start it (open the Ollama app or run 'ollama serve') and run setup again." >&2
-  exit 1
+# Pull through your own Ollama when it is running; else through a temporary
+# server on a free port, stopped on exit. The app runs its own server later.
+if curl -sf http://127.0.0.1:11434/api/tags >/dev/null; then
+  ollama pull "$LLM_MODEL"
+else
+  TMP_PORT="$("$PY" -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
+  OLLAMA_HOST="127.0.0.1:$TMP_PORT" OLLAMA_NOPRUNE=1 ollama serve >/dev/null 2>&1 &
+  TMP_PID=$!
+  trap 'kill "$TMP_PID" 2>/dev/null || true' EXIT
+  for _ in $(seq 1 100); do
+    curl -sf "http://127.0.0.1:$TMP_PORT/api/version" >/dev/null && break
+    sleep 0.2
+  done
+  OLLAMA_HOST="127.0.0.1:$TMP_PORT" ollama pull "$LLM_MODEL"
 fi
-ollama pull "$LLM_MODEL"
 
 echo "4/4 App config"
 mkdir -p "$CONFIG_DIR"

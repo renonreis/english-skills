@@ -1,9 +1,9 @@
 """What the bot needs before it can talk, and the state /health reports.
 
 Speech models load once per process in a worker thread, after the HTTP server
-is already listening, so /health can answer "loading" meanwhile. Ollama is
-probed again on every /health call, so fixing it while the app is open
-recovers by itself (spec 0001, AC-3).
+is already listening, so /health can answer "loading" meanwhile. The bot's
+private Ollama server is probed again on every /health call and restarted if
+it is gone, so the window recovers by itself (spec 0001, AC-3).
 """
 
 import asyncio
@@ -13,8 +13,10 @@ import httpx
 from loguru import logger
 
 from .config import Config
+from .ollama_server import PrivateOllama
 
-KEEP_ALIVE = "30m"
+OLLAMA_INSTALL_FIX = "brew install ollama && scripts/setup"
+OLLAMA_LOG_FIX = "see ~/Library/Logs/english-skills/bot.log"
 
 
 class SttModelMissing(RuntimeError):
@@ -28,6 +30,7 @@ class Readiness:
     stt_missing: bool = False
     loader: asyncio.Task | None = None
     warmed_model: str | None = None
+    cache_checked: bool = False
     _warm_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
 
@@ -81,35 +84,50 @@ def load_speech_models(config: Config) -> None:
     logger.info("Speech models loaded")
 
 
-async def probe_ollama(config: Config) -> tuple[list[str], str | None]:
-    """Return (missing, fix): what is missing on the Ollama side and the command that fixes it."""
+async def probe_ollama(config: Config, ollama: PrivateOllama, state: Readiness) -> tuple[list[str], str | None] | None:
+    """What is missing on the Ollama side and its fix; None while the server (re)starts."""
+    if ollama.binary is None:
+        return ["ollama"], OLLAMA_INSTALL_FIX
+    if ollama.failed:
+        return ["ollama_server"], OLLAMA_LOG_FIX
+    if not ollama.running():
+        # A new server has no model loaded: warm it again before "ready".
+        state.warmed_model = None
+        if ollama.port is None:
+            return None  # first start still running
+        asyncio.create_task(ollama.ensure_running())
+        return None
     try:
         async with httpx.AsyncClient(timeout=2.0) as client:
-            r = await client.get(f"{config.ollama_root}/api/tags")
+            r = await client.get(f"{ollama.root}/api/tags")
             r.raise_for_status()
             names = {m.get("name") for m in r.json().get("models", [])}
     except httpx.HTTPError:
-        return ["ollama"], "ollama serve"
+        return None  # up but not answering yet
     wanted = config.llm_model if ":" in config.llm_model else f"{config.llm_model}:latest"
     if wanted not in names:
         return ["model"], f"ollama pull {config.llm_model}"
     return [], None
 
 
-async def warm_model(config: Config, state: Readiness) -> None:
+async def warm_model(config: Config, ollama: PrivateOllama, state: Readiness) -> None:
     """Load the chat model into memory and keep it there, so the first reply is not slow."""
     async with state._warm_lock:
         if state.warmed_model == config.llm_model:
             return
         async with httpx.AsyncClient(timeout=120.0) as client:
             r = await client.post(
-                f"{config.ollama_root}/api/generate",
+                f"{ollama.root}/api/generate",
+                # No keep_alive: the server's own (-1) keeps the model loaded.
                 json={"model": config.llm_model, "prompt": "Hi", "stream": False,
-                      "keep_alive": KEEP_ALIVE, "options": {"num_predict": 1}},
+                      "options": {"num_predict": 1}},
             )
             r.raise_for_status()
         state.warmed_model = config.llm_model
         logger.info(f"Chat model {config.llm_model} warmed")
+        if not state.cache_checked:
+            state.cache_checked = True
+            asyncio.create_task(ollama.check_cache_off())
 
 
 def start_loading(config: Config, state: Readiness) -> None:
@@ -130,7 +148,7 @@ def start_loading(config: Config, state: Readiness) -> None:
     state.loader = asyncio.create_task(load())
 
 
-async def health(config: Config, state: Readiness) -> dict:
+async def health(config: Config, ollama: PrivateOllama, state: Readiness) -> dict:
     if state.stt_missing:
         # Recover by itself once scripts/setup has downloaded the model.
         if await asyncio.to_thread(stt_model_cached, config):
@@ -141,20 +159,23 @@ async def health(config: Config, state: Readiness) -> dict:
         return {"status": "failed", "missing": ["speech"], "fix": state.load_error}
     if not state.models_loaded:
         return {"status": "loading", "missing": [], "fix": None}
-    missing, fix = await probe_ollama(config)
+    probe = await probe_ollama(config, ollama, state)
+    if probe is None:
+        return {"status": "loading", "missing": [], "fix": None}
+    missing, fix = probe
     if missing:
         state.warmed_model = None
         return {"status": "missing", "missing": missing, "fix": fix}
     if state.warmed_model != config.llm_model:
         # Warming takes seconds; run it in the background and keep answering polls.
         if not state._warm_lock.locked():
-            asyncio.create_task(_warm_quietly(config, state))
+            asyncio.create_task(_warm_quietly(config, ollama, state))
         return {"status": "loading", "missing": [], "fix": None}
     return {"status": "ready", "missing": [], "fix": None}
 
 
-async def _warm_quietly(config: Config, state: Readiness) -> None:
+async def _warm_quietly(config: Config, ollama: PrivateOllama, state: Readiness) -> None:
     try:
-        await warm_model(config, state)
+        await warm_model(config, ollama, state)
     except httpx.HTTPError as e:
         logger.warning(f"Warm up failed, will retry on the next health check: {e}")
