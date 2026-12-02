@@ -1,0 +1,36 @@
+"""Play a WAV into the bot over WebRTC, the way the window does.
+
+Usage: client.py PORT TOKEN SECONDS WAV
+"""
+
+import asyncio
+import sys
+
+import httpx
+from aiortc import RTCPeerConnection, RTCSessionDescription
+from aiortc.contrib.media import MediaBlackhole, MediaPlayer
+
+
+async def main(port: int, token: str, secs: float, wav: str) -> None:
+    pc = RTCPeerConnection()
+    pc.addTrack(MediaPlayer(wav).audio)
+    pc.addTransceiver("video", direction="recvonly")
+    sink = MediaBlackhole()
+    pc.on("track", sink.addTrack)
+    pc.createDataChannel("chat")
+    await pc.setLocalDescription(await pc.createOffer())
+    async with httpx.AsyncClient() as client:
+        r = await client.post(
+            f"http://127.0.0.1:{port}/api/offer",
+            json={"sdp": pc.localDescription.sdp, "type": "offer"},
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        r.raise_for_status()
+        answer = r.json()
+    await pc.setRemoteDescription(RTCSessionDescription(answer["sdp"], answer["type"]))
+    await sink.start()
+    await asyncio.sleep(secs)
+    await pc.close()
+
+
+asyncio.run(main(int(sys.argv[1]), sys.argv[2], float(sys.argv[3]), sys.argv[4]))
