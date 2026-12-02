@@ -34,7 +34,6 @@ from pipecat.processors.aggregators.llm_response_universal import (
     LLMUserAggregatorParams,
 )
 from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
-from pipecat.services.kokoro.tts import KokoroTTSService
 from pipecat.services.ollama.llm import OLLamaLLMService
 from pipecat.services.whisper.stt import WhisperSTTServiceMLX
 from pipecat.transports.base_transport import TransportParams
@@ -43,6 +42,7 @@ from pipecat.transports.smallwebrtc.transport import SmallWebRTCTransport
 from pipecat.workers.runner import WorkerRunner
 
 from .config import SYSTEM_PROMPT, Config
+from .speech import WHISPER_P99_SECS, EarlyKokoroTTSService, ParakeetSTTService
 
 # Read aloud by the echo test: long enough to cover about 30 seconds of speech.
 ECHO_TEST_TEXT = (
@@ -54,14 +54,6 @@ ECHO_TEST_TEXT = (
     "Mistakes are part of the process, and hearing the right version helps you remember it. "
     "Thank you for staying quiet. The echo test is almost finished now. That is all."
 )
-
-# Worst case time from end of speech to the final Whisper transcript. The
-# turn waits for the transcript up to this long. Pipecat's default (1.0 s) is
-# shorter than MLX large-v3-turbo needs (about 1.1 s warm, plus VAD stop), so
-# turns closed before the words arrived, then the late transcript opened a
-# second turn and interrupted the reply (measured 2026-12-02). The normal path
-# ends as soon as the transcript arrives; this is only the safety net.
-WHISPER_P99_SECS = 2.5
 
 # How long after the tutor starts speaking a voice start counts as echo, not you.
 ECHO_GRACE_SECS = 2.0
@@ -179,10 +171,13 @@ async def run_session(connection: SmallWebRTCConnection, config: Config) -> None
         params=TransportParams(audio_in_enabled=True, audio_out_enabled=True),
     )
 
-    stt = WhisperSTTServiceMLX(
-        settings=WhisperSTTServiceMLX.Settings(model=config.whisper_repo),
-        ttfs_p99_latency=WHISPER_P99_SECS,
-    )
+    if config.stt_engine == "parakeet":
+        stt = ParakeetSTTService(repo=config.parakeet_repo)
+    else:
+        stt = WhisperSTTServiceMLX(
+            settings=WhisperSTTServiceMLX.Settings(model=config.whisper_repo),
+            ttfs_p99_latency=WHISPER_P99_SECS,
+        )
     llm = OLLamaLLMService(
         base_url=config.ollama_base_url,
         settings=OLLamaLLMService.Settings(
@@ -193,7 +188,8 @@ async def run_session(connection: SmallWebRTCConnection, config: Config) -> None
             extra={"reasoning_effort": "none"},
         ),
     )
-    tts = KokoroTTSService(settings=KokoroTTSService.Settings(voice=config.tts_voice))
+    # Speaks the first clause of each reply early (spec 0001, speaking early).
+    tts = EarlyKokoroTTSService(settings=EarlyKokoroTTSService.Settings(voice=config.tts_voice))
 
     vad = SileroVADAnalyzer(
         params=VADParams(

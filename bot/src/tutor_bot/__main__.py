@@ -31,6 +31,10 @@ async def watch_parent(parent_pid: int, server: uvicorn.Server) -> None:
 
 async def serve() -> None:
     config = config_module.load()
+    # Before any MLX model loads, for whichever recognizer runs (spec 0001, AC-7).
+    from .speech import cap_mlx_cache
+
+    cap_mlx_cache()
     server = uvicorn.Server(
         uvicorn.Config(create_app(config), host="127.0.0.1", port=config.port, log_level="info")
     )

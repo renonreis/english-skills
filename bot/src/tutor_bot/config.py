@@ -9,7 +9,9 @@ from dataclasses import dataclass
 
 DEFAULT_LLM_MODEL = "qwen3.5:4b"
 DEFAULT_TTS_VOICE = "af_heart"
+PARAKEET_REPO = "mlx-community/parakeet-tdt-0.6b-v2"
 WHISPER_REPO = "mlx-community/whisper-large-v3-turbo-q4"
+STT_ENGINES = ("parakeet", "whisper")
 
 SYSTEM_PROMPT = (
     "You are Sam, a friendly English conversation partner for a Brazilian adult "
@@ -34,6 +36,8 @@ class Config:
     ollama_base_url: str
     llm_model: str
     tts_voice: str
+    stt_engine: str
+    parakeet_repo: str
     whisper_repo: str
     vad_confidence: float
     vad_start_secs: float
@@ -46,18 +50,28 @@ class Config:
         """Ollama's native API root, without the OpenAI `/v1` suffix."""
         return self.ollama_base_url.removesuffix("/").removesuffix("/v1")
 
+    @property
+    def stt_repo(self) -> str:
+        """The Hugging Face repo of the selected speech to text model."""
+        return self.parakeet_repo if self.stt_engine == "parakeet" else self.whisper_repo
+
 
 def load() -> Config:
     token = os.getenv("BOT_TOKEN", "")
     if not token:
         raise SystemExit("BOT_TOKEN is required (the app sets it at spawn).")
     parent = os.getenv("BOT_PARENT_PID")
+    stt_engine = os.getenv("STT_ENGINE", "parakeet")
+    if stt_engine not in STT_ENGINES:
+        raise SystemExit(f"STT_ENGINE must be one of {', '.join(STT_ENGINES)}, not {stt_engine!r}.")
     return Config(
         port=int(os.getenv("BOT_PORT", "7860")),
         token=token,
         ollama_base_url=os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434/v1"),
         llm_model=os.getenv("LLM_MODEL", DEFAULT_LLM_MODEL),
         tts_voice=os.getenv("TTS_VOICE", DEFAULT_TTS_VOICE),
+        stt_engine=stt_engine,
+        parakeet_repo=os.getenv("PARAKEET_REPO", PARAKEET_REPO),
         whisper_repo=os.getenv("WHISPER_REPO", WHISPER_REPO),
         vad_confidence=_float("VAD_CONFIDENCE", 0.7),
         vad_start_secs=_float("VAD_START_SECS", 0.2),

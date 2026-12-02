@@ -4,7 +4,8 @@ Exact ids the bot uses by default (spec 0001). Change them with the env vars in 
 
 | Role | Id | Size | Where it comes from | Env var |
 |---|---|---|---|---|
-| Speech to text | `mlx-community/whisper-large-v3-turbo-q4` | 464 MB | Hugging Face, runs on the GPU through MLX | `WHISPER_REPO` |
+| Speech to text (default) | `mlx-community/parakeet-tdt-0.6b-v2` | 4.6 GB on disk, about 1.3 GB in GPU memory | Hugging Face, runs on the GPU through `parakeet-mlx` (bf16) | `STT_ENGINE=parakeet`, `PARAKEET_REPO` |
+| Speech to text (fallback) | `mlx-community/whisper-large-v3-turbo-q4` | 464 MB | Hugging Face, runs on the GPU through MLX; setup downloads it only when selected | `STT_ENGINE=whisper`, `WHISPER_REPO` |
 | Chat | `qwen3.5:4b` | 4.0 GB on disk | Ollama, called with `reasoning_effort: "none"` (thinking off) | `LLM_MODEL` |
 | Text to speech | Kokoro v1.0 ONNX, voice `af_heart` | 310 MB + 27 MB voices | GitHub `thewh1teagle/kokoro-onnx`, cached in `~/.cache/pipecat/kokoro-onnx` | `TTS_VOICE` |
 | Voice activity | Silero VAD | bundled | inside `pipecat-ai` | `VAD_*` |
@@ -15,3 +16,11 @@ Exact ids the bot uses by default (spec 0001). Change them with the env vars in 
 Spec 0001 named Gemma 4 E4B (thought to be about 3 GB) with Qwen 3.5 4B as the fallback. On Ollama, `gemma4:e4b` is about 9.6 GB because it carries its audio and vision encoders, which breaks the memory ceiling (AC-7) on a 16 GB Mac. The engineer chose the fallback on 2026-12-02.
 
 Qwen 3.5 thinks before answering by default: 11 s for a five word reply, versus 0.44 s with `reasoning_effort: "none"` (measured 2026-12-02 on the M4).
+
+## Why Parakeet and not Whisper (spec 0001, latency update)
+
+Whisper large-v3-turbo always encodes a 30 s window, so every turn cost about 1.1 s before the tutor could start. Parakeet TDT 0.6B v2 transcribed the same learner sentences in 0.16 s (median, M4) with the same accuracy, and kept the learner's mistakes ("I go", "she don't") so the tutor can recast them. It is English only. If it mishears you, set `STT_ENGINE=whisper` and run `scripts/setup`.
+
+## Credits
+
+Parakeet TDT 0.6B v2 is by NVIDIA, released under CC-BY-4.0 (https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2). The MLX conversion is by the mlx-community, and `parakeet-mlx` (Apache-2.0) is by senstella.

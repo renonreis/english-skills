@@ -12,6 +12,7 @@ dependencies = [
     "pipecat-ai[kokoro,local-smart-turn,mlx-whisper,openai,runner,webrtc,whisper]==1.17.0",
     "httpx>=0.28",
     "uvicorn>=0.55.0",
+    "parakeet-mlx>=0.4",
 ]
 
 [project.scripts]

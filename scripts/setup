@@ -16,13 +16,16 @@ echo "1/4 Python environment"
 (cd "$ROOT/bot" && uv sync --quiet)
 PY="$ROOT/bot/.venv/bin/python"
 
-echo "2/4 Speech models (Whisper, Kokoro, Silero, Smart Turn)"
+echo "2/4 Speech models (${STT_ENGINE:-parakeet} speech to text, Kokoro, Silero, Smart Turn)"
 HF_HUB_OFFLINE=0 "$PY" - <<'PY'
 from huggingface_hub import snapshot_download
 from pipecat.services.kokoro.tts import KOKORO_CACHE_DIR, _ensure_model_files
-from tutor_bot.config import WHISPER_REPO
+import os
+from tutor_bot.config import PARAKEET_REPO, WHISPER_REPO
 
-snapshot_download(WHISPER_REPO)
+# Only the selected recognizer; Parakeet is about 4.6 GB on disk.
+engine = os.getenv("STT_ENGINE", "parakeet")
+snapshot_download(PARAKEET_REPO if engine == "parakeet" else WHISPER_REPO)
 _ensure_model_files(KOKORO_CACHE_DIR / "kokoro-v1.0.onnx", KOKORO_CACHE_DIR / "voices-v1.0.bin")
 # Silero and Smart Turn v3 ship inside the pipecat package; nothing to fetch.
 print("   speech models ready")

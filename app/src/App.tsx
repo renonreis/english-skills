@@ -190,7 +190,13 @@ function Status({ phase, speaker, logPath }: { phase: Phase; speaker: Speaker; l
     case "missing":
       return (
         <div className="status warn">
-          <p>{phase.health.missing.includes("ollama") ? "Ollama is not running." : "The chat model is not installed."}</p>
+          <p>
+            {phase.health.missing.includes("ollama")
+              ? "Ollama is not running."
+              : phase.health.missing.includes("stt_model")
+                ? "The speech recognition model is not downloaded."
+                : "The chat model is not installed."}
+          </p>
           <p>
             Run <code>{phase.health.fix}</code> in a terminal. This screen recovers by itself.
           </p>

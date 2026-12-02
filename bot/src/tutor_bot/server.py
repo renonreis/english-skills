@@ -12,7 +12,6 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from loguru import logger
 from pipecat.transports.smallwebrtc.request_handler import (
     ConnectionMode,
     IceCandidate,
@@ -37,17 +36,10 @@ def create_app(config: Config) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
-        async def load():
-            try:
-                await asyncio.to_thread(readiness.load_speech_models, config)
-                state.models_loaded = True
-            except Exception as e:
-                logger.error(str(e))
-                state.load_error = str(e)
-
-        loader = asyncio.create_task(load())
+        readiness.start_loading(config, state)
         yield
-        loader.cancel()
+        if state.loader is not None:
+            state.loader.cancel()
         await webrtc.close()
 
     app = FastAPI(lifespan=lifespan)
