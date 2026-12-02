@@ -99,6 +99,71 @@ The scaffold reached 2.5 to 3.5 s from the end of speech to the first audio, aga
 
 Transcription was the only stage over budget by itself, and Parakeet removes almost all of it without losing the learner's mistakes, which the product needs to recast them. Speaking at the first comma was already in this spec; the scaffold missed it. Together the planned split is about 1.3 s. The accent check used synthetic voices, so your own voice is the last check, with Whisper one env var away.
 
+## Memory and first chunk fix (2026-12-02)
+
+### Context
+
+After the latency update the probe still showed turns of 2.1 to 3.0 s, and Ollama's model runner grew with every conversation (4.1 to 6.0 GB over 3 sessions, 11 GB once), which threatens AC-7. `/debug` measured both before this decision. Repro scripts lived in the session scratch folder (`klen.py`, `kst.py`, `ollama_req.py`, `ollama_mem.py`, `prompt_ab.py`, `ttft.py`); the method is recorded below so it can be run again.
+
+### Evidence: Kokoro is not slower inside the bot
+
+Kokoro's first audio, timed inside the bot and alone, for chunks of similar length. Inside the bot the first audio equals Kokoro's own compute time, so nothing waits on the event loop.
+
+| First chunk | Alone | Inside the bot |
+|---|---|---|
+| 5 words ("Oh, that sounds like fun!") | 0.46 s | 0.43 s |
+| 7 words, ends at a comma | 0.48 s | 0.70 s |
+| 14 words, no comma | 0.98 s | 1.17 s |
+| 19 words | 1.49 s | (not seen) |
+
+Ruled out, one at a time: Silero running (0.54 s against 0.57 s alone), Parakeet loaded (0.58 s), Ollama generating at the same time (0.64 s, +12%), Smart Turn's threads right before (0.94 s against 0.91 s). Kokoro synthesizes the whole chunk before it plays any of it, about 65 ms per word. In the probe, the slowest turn was 0.48 s to first chat text, 0.49 s more to finish a long first sentence, then 1.17 s of Kokoro: 2.14 s.
+
+### Evidence: the prompt does not shorten the first chunk
+
+20 learner sentences, first chunk cut by the speaking early rule, `qwen3.5:4b`:
+
+| Prompt | Median words | Max | Over 8 words | Meta text |
+|---|---|---|---|---|
+| Today's prompt | 6 | 18 | 3 of 20 | 1 of 20 |
+| Plus "start with a short reaction and a comma, never add notes" | 5 | 11 | 4 of 20 | 2 of 20 |
+
+### Evidence: memory of the chat model runner
+
+Footprint of the runner process (`footprint -p`), requests sent straight to Ollama with the tutor prompt.
+
+| Build and setting | 30 identical requests | 30 distinct requests | 6 sessions of 6 turns |
+|---|---|---|---|
+| `qwen3.5:4b` (MLX, nvfp4) | 4.06 to 4.37 GB, flat | 4.06 to 7.67 GB | 4.06 to 7.89 GB, linear |
+| `qwen3.5:4b-q4_K_M` (GGUF, llama.cpp), defaults | | 1.06 to 1.22 GB, flat | 1.22 to 3.42 GB, linear (cap 8 GB) |
+| `qwen3.5:4b-q4_K_M`, `LLAMA_ARG_CACHE_RAM=0` | | | 1.10 to 1.36 GB, flat after the first session |
+
+Qwen 3.5 is a hybrid model (part of its layers keep a running state instead of a plain attention cache). Ollama 0.40.13's MLX runner saves a snapshot of that state for each distinct prompt and never drops one; it exposes no setting to limit it. Ollama runs GGUF models on llama.cpp's `llama-server`, whose RAM prompt cache (`--cache-ram`, default 8192 MiB) does the same up to 8 GB; it reads `LLAMA_ARG_CACHE_RAM` from its environment, and 0 turns it off. Unloading and reloading the MLX model takes 0.8 to 2.8 s.
+
+### Evidence: chat latency, one 20 turn session
+
+| Build | First text, turns 1 to 5 | Turns 16 to 20 | Worst | Stream speed |
+|---|---|---|---|---|
+| `qwen3.5:4b` (MLX) | 0.38 s | 0.36 s | 0.52 s | 27 chunks/s |
+| `qwen3.5:4b-q4_K_M`, cache off | 0.51 s | 0.53 s | 0.78 s | 22 chunks/s |
+
+### Options considered
+
+- **First chunk, cap at 8 words (chosen)**: a hard limit on what Kokoro must synthesize before the first sound, independent of how the model phrases things. Con: the cut can land mid phrase.
+- **First chunk, cap at 6 words**: about 0.1 s faster, but cuts more replies mid sentence.
+- **First chunk, prompt the tutor to open with a reaction and a comma**: measured, no gain (table above).
+- **Faster Kokoro (CoreML or MLX)**: CoreML was measured no faster in the latency update; the MLX port was not measured and needs a new dependency.
+- **Memory, GGUF on llama.cpp with the RAM cache off (chosen)**: flat memory and a smaller runner. Cons: 0.13 s slower first text, and it depends on an environment variable reaching Ollama's internal runner.
+- **Memory, keep MLX and unload between sessions**: keeps the faster model, but the growth inside one session (about 100 MB per turn) still breaks AC-7 after about 20 turns.
+- **Memory, a model that is not hybrid**: not measured; a plain attention cache may behave better, but it changes the tutor's model and quality again.
+- **Ollama, you set the variable on your own Ollama**: no new process to manage, but the app could not guarantee it and it would change your other apps that use that Ollama.
+- **Ollama, the bot starts its own private server (chosen)**: the setting always holds, the app needs only Ollama installed, and the server stops with the app. Con: one more process tree to manage.
+- **Ollama, the bot runs `llama-server` directly with `--cache-ram 0`**: no reliance on an environment variable passing through Ollama, and no second Ollama server. Cons: the bot must find the GGUF blob inside Ollama's store and pass the chat template and runner flags Ollama picks today, which is more internal detail than one environment variable.
+- **Meta text, markdown filter now and prompt wording in feature 5 (chosen)**: removes the symbols that sound worst today without guessing at prompt wording that measured no better.
+
+### Rationale
+
+Both problems were measured before choosing. Turn latency depends on the length of the first chunk, not on anything slowing Kokoro, so a hard cap is the only lever that bounds it whatever the model writes. Memory growth comes from the runner's prompt cache, so the fix belongs where that cache lives: the GGUF runner can turn it off, the MLX runner cannot. Turning it off costs nothing measurable per turn (first text stays near 0.5 s through turn 20), because within one conversation the server still reuses its current context. The 0.13 s the GGUF build costs is paid out of what the cap saves. Owning the Ollama server is what makes the cache setting reliable; it also removes a manual step from using the app.
+
 ## References
 
 **Project sources**:
@@ -120,3 +185,5 @@ Transcription was the only stage over budget by itself, and Parakeet removes alm
 - Parakeet TDT 0.6B v2 model card (CC-BY-4.0, Open ASR average WER 6.05%): https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2
 - Parakeet TDT 0.6B v3 MLX weights: https://huggingface.co/mlx-community/parakeet-tdt-0.6b-v3
 - Pipecat text to speech (text aggregation modes): https://docs.pipecat.ai/pipecat/learn/text-to-speech.md
+- Ollama library, Qwen 3.5 tags (MLX, GGUF, and MTP builds): https://ollama.com/library/qwen3.5/tags
+- llama.cpp host memory prompt cache (`--cache-ram`): https://github.com/ggml-org/llama.cpp/pull/16391
