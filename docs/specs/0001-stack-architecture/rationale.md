@@ -62,6 +62,43 @@ Tauri over Electron trades a known echo cancellation for a much smaller app. Tha
 
 You lead the bot from the window (spawn at launch, health check, stop at quit) instead of a separate terminal command, so using the app is one click, while still not packaging Python, which only matters if the app is ever shared.
 
+## Latency update (2026-12-02)
+
+### Context
+
+The scaffold reached 2.5 to 3.5 s from the end of speech to the first audio, against a 1.5 s budget (after `/debug` fixed turns that ended before the transcript arrived). Per turn: VAD silence 0.2 s, Whisper turbo about 1.1 s (it always encodes a 30 s window, so short clips cost the same), first chat text 0.3 s, then the whole first sentence plus Kokoro 1.0 to 2.0 s. The engineer chose to measure STT candidates before deciding, to speak at the first comma with Kokoro, and to keep 1.5 s as the target with 2.0 s as the ceiling.
+
+### Evidence: speech to text on the M4
+
+15 clips: five learner sentences with typical Brazilian mistakes ("Yesterday I go", "She don't like", "I have twenty five years", "People is", "explain me"), each spoken by Kokoro in a native voice (`am_michael`) and two Portuguese voices speaking English (`pm_alex`, `pf_dora`). Exact means the words match the reference, mistakes included; the only misses were "three" written as "3".
+
+| Engine | Median per clip | Max | Exact | GPU memory (weights + cache) | Notes |
+|---|---|---|---|---|---|
+| Whisper large-v3-turbo q4 (MLX) | 1.11 s | 1.15 s | 14/15 | 0.47 + 0.81 GB | today's engine |
+| Parakeet TDT 0.6B v2 (`parakeet-mlx`, bf16) | 0.16 s | 0.29 s | 14/15 | 1.28 + 1.14 GB | 4.6 GB on disk; 0.26 s for 10 s of speech, 0.66 s for 30 s, 1.0 s for 45 s |
+| Moonshine medium streaming (ONNX, CPU) | 0.28 s | 0.36 s | 10/15 | CPU | dropped "heavy", wrote "higher" for "heavy" |
+
+### Evidence: text to speech
+
+| Measure | Result |
+|---|---|
+| Kokoro, CPU, "Oh, you went to the park," | 0.40 s for 1.5 s of audio |
+| Kokoro, CPU, the full sentence | 1.02 s for 4.0 s of audio |
+| Kokoro, CoreML provider | no faster than CPU (CoreML takes 1038 of 2256 graph nodes) |
+
+### Options considered
+
+- **Parakeet TDT 0.6B v2 (chosen)**: seven times faster than Whisper turbo with the same accuracy, and it keeps learner mistakes. Costs: English only, 0.8 GB more GPU memory, a 4.6 GB download, a small custom STT service (Pipecat's Parakeet service calls NVIDIA's hosted API, not a local model), and CC-BY-4.0 credit.
+- **Keep Whisper turbo**: best known accent handling, but its 1.1 s alone leaves no room for the 1.5 s target. Kept as the `STT_ENGINE=whisper` fallback.
+- **Moonshine medium**: built into Pipecat and on the CPU, but it changed words in 2 of 15 clips. A tutor that mishears you corrects the wrong thing.
+- **Pocket TTS (streaming)**: starts audio while synthesizing and is what locally-uncensored uses, but it brings PyTorch and a different voice; the comma rule with Kokoro already brings the first audio near 0.4 s.
+- **Kokoro on CoreML**: measured, no gain.
+- **Relax the target to 2.0 s**: kept as the ceiling, not the goal.
+
+### Rationale
+
+Transcription was the only stage over budget by itself, and Parakeet removes almost all of it without losing the learner's mistakes, which the product needs to recast them. Speaking at the first comma was already in this spec; the scaffold missed it. Together the planned split is about 1.3 s. The accent check used synthetic voices, so your own voice is the last check, with Whisper one env var away.
+
 ## References
 
 **Project sources**:
@@ -79,3 +116,7 @@ You lead the bot from the window (spawn at launch, health check, stop at quit) i
 - Pipecat Whisper STT (MLX): https://docs.pipecat.ai/api-reference/server/services/stt/whisper.md
 - Ollama releases: https://github.com/ollama/ollama/releases
 - Tauri releases: https://github.com/tauri-apps/tauri/releases
+- parakeet-mlx: https://github.com/senstella/parakeet-mlx
+- Parakeet TDT 0.6B v2 model card (CC-BY-4.0, Open ASR average WER 6.05%): https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2
+- Parakeet TDT 0.6B v3 MLX weights: https://huggingface.co/mlx-community/parakeet-tdt-0.6b-v3
+- Pipecat text to speech (text aggregation modes): https://docs.pipecat.ai/pipecat/learn/text-to-speech.md
