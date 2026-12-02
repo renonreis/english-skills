@@ -1,0 +1,114 @@
+# Scope: English Skills (live voice tutor)
+
+A small macOS app, for you only, where you talk out loud with an English tutor that answers by voice in real time, fully local and offline. It corrects you by recasting your sentence the right way inside its reply, so the conversation keeps flowing.
+
+**Build approach:** Skateboard (ship the smallest usable tutor first, then grow it release by release).
+**Workflow:** Alpha (after `/develop`, run `/check verify` on the real app: live audio only proves itself when you talk to it). `/architect` is the recommended first stop for a feature with a real decision, but skippable when you already know the build. Any feature can carry its own tag (e.g. `· Beta`) to do more or less.
+**Repository:** public, in this folder.
+
+_These are recommendations to keep your build orderly, not requirements. Skip anything that does not fit: if you already know how to build a feature, use `/develop` and skip `/architect`. You decide when a feature is `done`._
+
+**Direction you already chose (to confirm in the stack spec):** a local voice pipeline service (Pipecat style: voice activity and end of turn detection, speech to text, a local chat model behind an OpenAI compatible server, text to speech, barge in, speaking from the first clause) behind a thin desktop window whose web view owns the microphone and speaker, so echo cancellation comes for free. Inspired by the live mode of `PurpleDoubleD/locally-uncensored`, which is AGPL: reuse the same open libraries and ideas, never copy its code.
+
+## At a glance
+
+| # | Feature | Phase | Status |
+|---|---------|-------|--------|
+| 1 | Stack & architecture | Foundation | planned |
+| 2 | Coding standards & tooling | Foundation | planned |
+| 3 | Data model | Foundation | planned |
+| 4 | Design system & UI foundation | Foundation | planned |
+| 5 | Live tutor conversation | Release 1 | planned |
+| 6 | Live transcript | Release 2 | planned |
+| 7 | Practice scenarios | Release 3 | planned |
+| 8 | End of session feedback | Release 4 | planned |
+| 9 | Session history | Release 5 | planned |
+
+## Foundations
+
+### 1. Stack & architecture · needs a decision
+Decide the local voice pipeline, the window shell, how the two talk, which local models run speech and chat, and how the app starts and stops the pipeline process. Scaffold a runnable project from it.
+**Done when:** the stack is recorded in a spec (with a latency target from end of speech to first spoken word), and the empty window opens on your Mac and reaches a running pipeline process that reports healthy.
+- [ ] Decide the stack (spec): `/architect stack & architecture`
+
+### 2. Coding standards & tooling
+Capture conventions from the real scaffolded project, then install lint, format, and pre-commit for both the pipeline code and the window code.
+**Done when:** root `AGENTS.md` reflects the real stack, and lint, format, and pre-commit run clean.
+- [ ] Capture conventions + tooling choices: `/audit`
+
+### 3. Data model · needs a decision
+The few things the app keeps on disk: sessions, their turns (who said what, when), the scenario used, and the feedback produced. Release 1 keeps nothing; this shape must still fit history and feedback later without a rewrite.
+**Done when:** sessions, turns, scenarios, and feedback are defined with how they are stored locally, and later releases (transcript, feedback, history) fit without a breaking change.
+- [ ] Design it (spec): `/architect data model`
+
+### 4. Design system & UI foundation · needs a decision
+A compact window look: type, color, spacing, the start and stop control, a clear listening, thinking, and speaking state, and the transcript bubble. Designed in Paper.
+**Done when:** `design.md` covers type, color, spacing, and the base components, and the talk control is usable by keyboard with a visible state for listening, thinking, and speaking.
+- [ ] Design it (spec): `/architect design system & UI foundation`
+
+## Release 1: Smallest usable tutor
+
+### 5. Live tutor conversation · needs a decision
+Press start, talk in English, and the tutor answers by voice. You can cut in while it speaks and it stops. It keeps the conversation going and recasts your mistakes naturally inside its reply. This slice is the walking skeleton.
+**Done when:** you hold a spoken conversation of at least 10 turns fully offline; the tutor starts speaking within the spec's latency target; speaking over it stops it within a moment; it does not hear its own voice through the speakers; at least one of your mistakes per few turns comes back recast correctly; the app tells you plainly when a model or the pipeline is not ready.
+- [ ] Design it (spec): `/architect live tutor conversation`
+
+## Release 2: See what was said
+
+### 6. Live transcript
+Show what you said and what the tutor said, turn by turn, as it happens, so you can spot your own mistakes.
+**Done when:** each of your turns appears once it is transcribed, the tutor's text appears as it speaks, an interrupted reply shows only what was actually said, and the view scrolls to the latest turn.
+- [ ] Build it: `/develop live transcript`
+
+## Release 3: Practice with a purpose
+
+### 7. Practice scenarios · needs a decision
+Before starting, pick a scenario (job interview, work meeting, small talk, ordering at a café, free talk) that sets the tutor's role and opening line.
+**Done when:** you pick a scenario before starting, the tutor opens in that role and stays in it, and free talk remains the default.
+- [ ] Design it (spec): `/architect practice scenarios`
+
+## Release 4: Learn from each session
+
+### 8. End of session feedback · needs a decision
+When you stop, the app produces a short review of the session: your mistakes with better versions, useful phrases, and new vocabulary.
+**Done when:** stopping a session shows a feedback review within a short wait; each item quotes what you said and a better version; a session too short to judge says so instead of inventing feedback.
+- [ ] Design it (spec): `/architect end of session feedback`
+
+## Release 5: Look back
+
+### 9. Session history
+Past sessions saved on your Mac, listed by date and scenario, each opening its transcript and feedback.
+**Done when:** every finished session is saved locally, the list shows date, scenario, and length, opening one shows its transcript and feedback, and you can delete a session.
+- [ ] Build it: `/develop session history`
+
+## Deferred
+Out of scope for the current build pass, kept so the plan stays honest.
+- **Menu bar or floating window**: open the tutor from the menu bar or keep it above other apps
+- **Push to talk**: hold a key to speak instead of hands free turn detection
+- **Progress over time**: track recurring mistakes and level across sessions · needs a decision
+- **Pronunciation feedback**: score or comment on how you pronounce words · needs a decision
+- **Optional cloud model**: point the tutor at a stronger hosted model when you want · needs a decision
+- **Packaged app for others**: a signed, installable app bundle with models included · needs a decision
+
+## Legend
+
+**The decision box.** Every feature carries exactly one, the sub task whose label ends with `(spec)`. Its wording varies (`Design it (spec)` normally, `Decide the stack (spec)` on Stack & architecture), so skills locate it by that `(spec)` suffix, never by an exact label. Every other box is an execution box and `/architect` never ticks one.
+
+**Feature lifecycle**: the scope updates as a feature moves; each row is what it shows and who sets it:
+
+| State | Set by | The feature shows |
+|---|---|---|
+| `planned` · needs a decision | `/scope` | one box: `Design it (spec): /architect <feature>` |
+| `in-progress` (designed) | **`/architect` at spec capture** | `Design it` ticked; spec linked; `Build it: /develop <feature>` + **2 to 5 milestones**; the tier's closing boxes (`Verify it` Alpha+, `Test it` Beta+, `Review it` + `Document it` GA); any surfaced follow up enrolled |
+| `in-progress` (building) | `/develop` | milestone sub boxes tick one by one; code pointer filled |
+| `in-progress` (verified) | `/check verify` | `Build it` + milestones ticked; `Verify it` ticked |
+| `done` | **you, when you decide it is** (any skill sets it when you say so); `/sync` reconciles | boxes you ran ticked, skipped ones marked skipped; the tier's last stage (`Prototype` → after `/develop`; `Alpha` → after `/check verify`; `Beta`/`GA` → after `/test`) is the suggested point to call it done; `/sync` captures conventions |
+
+- **Next step** = the first unticked box (always a command or a tracked milestone).
+- **needs a decision** = run `/architect` first; otherwise straight to `/develop` (or `/audit` for standards & tooling). The tag drops once the spec is captured.
+- **Atomic build tasks live in the spec's `## Build plan`, not here**: the scope carries only the milestone rollup.
+- **Status** `planned` → `in-progress` → `done`, plus `existing` (pre workflow) and `dropped` (de scoped, kept for history).
+- **Approach tag** beside a heading overrides the project default for that feature; no tag inherits it.
+- **Workflow tier tag** beside a heading (e.g. `· Beta`, `· Prototype`) sets that one feature's rigor above or below the project default; no tag inherits the default.
+- **Workflow** (header line) is the project default, what runs after `/develop`: **Prototype** = nothing (trust develop's own build time self check); **Alpha** = `/check verify`; **Beta** = `/check verify` then `/test`; **GA** = adds a fresh model `/check review` then `/document`. A feature built on an unratified decision (an `Assumed` spec) stays flagged, but that never blocks `done`.
+- **Pointer line** (`spec <n> · code in <path>`): the spec link added by `/architect`, the code path by `/develop`.
