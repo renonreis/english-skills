@@ -1,7 +1,7 @@
 # 0001. Local voice pipeline behind a thin Tauri window
 
 **Date**: 2026-12-02 (latency update 2026-12-02: Parakeet replaces Whisper, first chunk at the comma, Qwen confirmed; memory and first chunk fix 2026-12-02: Qwen GGUF on a private Ollama with its prompt cache off, first chunk capped at 8 words, markdown filtered before speech; budget revision 2026-12-02: 2.0 s median and 2.5 s ceiling on a quiet Mac, first chunk cap 6 words; speech model spike 2026-12-03 (tag corrected during the build: `phonon:latest`, since `phonon:31m-en` has only the `default` voice): Phonon, a streaming voice served by the private Ollama, replaces Kokoro, which stays as a fallback; the end to end LFM3-Audio model was measured and not adopted; turn end revision 2026-12-03: Smart Turn's 3 s wait kept, budget over finished turns; checkpoint fix 2026-12-03: the chat runner keeps at most 4 context checkpoints)
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 

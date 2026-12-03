@@ -15,7 +15,8 @@ LOAD=$(sysctl -n vm.loadavg | awk '{print $2}')
 cd "$ROOT/bot"
 BOT_TOKEN=probe BOT_PORT=$PORT "$PY" -m tutor_bot > "$WORK/bot.log" 2>&1 &
 BOT=$!
-trap 'kill $BOT 2>/dev/null' EXIT
+# Wait for the bot to exit: one still shutting down writes into the next run's log.
+trap 'kill $BOT 2>/dev/null; wait $BOT 2>/dev/null' EXIT
 for i in $(seq 1 120); do
   h=$(curl -s -H "Authorization: Bearer probe" http://127.0.0.1:$PORT/health)
   echo "$h" | grep -q '"ready"' && break
@@ -23,13 +24,7 @@ for i in $(seq 1 120); do
   sleep 0.5
 done
 "$PY" "$ROOT/scripts/probe/client.py" $PORT probe 50 "$WORK/turns.wav"
-grep -oE "Turn timing.*|ERROR.*" "$WORK/bot.log"
-# Latency from the start of silence: VAD stop plus VAD_STOP_SECS (0.2 s).
-grep -oE "bot_speaking \+[0-9.]+" "$WORK/bot.log" | grep -oE "[0-9.]+$" | sort -n | awk -v stop="${VAD_STOP_SECS:-0.2}" -v load="$LOAD" '
-  { v[NR] = $1 + stop } END {
-    if (NR == 0) { print "no turns measured"; exit 1 }
-    m = (NR % 2) ? v[(NR + 1) / 2] : (v[NR / 2] + v[NR / 2 + 1]) / 2
-    printf "turns %d, median %.2f s, worst %.2f s (target median <= 2.0, ceiling 2.5), load average %.1f", NR, m, v[NR], load
-    if (load >= 4) printf ", NOT COUNTED (load average %.1f >= 4)", load
-    printf "\n" }'
+grep -aoE "Turn timing.*|ERROR.*" "$WORK/bot.log"
+# Finished and held turns, from the start of silence (spec 0001, probe summary).
+LOAD=$LOAD "$ROOT/scripts/probe/summary" "$WORK/bot.log"
 echo "full log: $WORK/bot.log"
