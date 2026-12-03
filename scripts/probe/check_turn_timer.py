@@ -79,14 +79,14 @@ def case(name: str, ok: bool, got: str) -> bool:
 async def main() -> int:
     results = []
 
-    # 1. Smart Turn said unfinished, then its 2.0 s silence wait ended the turn.
+    # 1. Smart Turn said unfinished, then its 2.5 s silence wait ended the turn.
     lines.clear(); t = pipeline.TurnTimer()
     await feed(t, [(0, VADUserStoppedSpeakingFrame()), (0.13, heard("I think that, um,")),
-                   (0.15, prediction(False)), (2.0, UserStoppedSpeakingFrame())]
-               + [(2.5 + i * 0.1, f) for i, f in enumerate(reply())])
+                   (0.15, prediction(False)), (2.5, UserStoppedSpeakingFrame())]
+               + [(3.0 + i * 0.1, f) for i, f in enumerate(reply())])
     got = lines[0] if lines else ""
     results.append(case("held: last prediction unfinished", len(lines) == 1 and got.startswith(
-        "Turn timing (held): stt_final +0.13s, turn_end +2.00s") and got.endswith('heard: "I think that, um,"'), got))
+        "Turn timing (held): stt_final +0.13s, turn_end +2.50s") and got.endswith('heard: "I think that, um,"'), got))
 
     # 2. Smart Turn said complete; other metrics (TTFB) change nothing.
     lines.clear(); t = pipeline.TurnTimer()
