@@ -3,7 +3,7 @@
 - ParakeetSTTService: Parakeet TDT on the GPU through parakeet-mlx. Pipecat's
   own Parakeet service calls NVIDIA's hosted API, so this one is local.
 - FirstClauseAggregator and EarlyKokoroTTSService: the tutor starts speaking
-  at the first clause break of each reply, or after 8 words, instead of the
+  at the first clause break of each reply, or after 6 words, instead of the
   first full stop; markdown never reaches the voice.
 """
 
@@ -48,7 +48,7 @@ FIRST_CHUNK_MIN_WORDS = 2
 FIRST_CHUNK_MIN_CHARS = 12
 # With no clause break, the first chunk ends after this many words: Kokoro
 # synthesizes a whole chunk before it plays any of it, about 65 ms per word.
-FIRST_CHUNK_MAX_WORDS = 8
+FIRST_CHUNK_MAX_WORDS = 6
 
 
 # MLX streams belong to the thread that created them: a model loaded on one
