@@ -288,6 +288,40 @@ The cascade's slow parts were Kokoro (CPU, nothing plays until a chunk is done) 
 
 The latency budget exists to keep the pipeline fast; a held turn is not the pipeline being slow, it is the tutor choosing to wait, and for a language learner that patience matters more than a second saved. Measuring held turns apart keeps both promises honest: finished turns still answer to the 2.0 s and 2.5 s budget, and held turns to the same ceiling once the wait is taken out, so the fallback voice is judged by one standard (a fixed 1.0 s bound after the turn end, the first draft, was stricter than the budget itself and would have failed Kokoro). The wait is set in code so a Pipecat upgrade cannot change it silently. Two follow ups keep the cost visible: counting how often a finished sentence gets held (from the heard text now on the timing line), which reopens option B if it passes 2 in 10, and a "still listening" cue in feature 5 so the 3 s reads as patience.
 
+## Context checkpoint fix (2026-12-03)
+
+### Context
+
+The AC-7 run (11 minutes, 32 synthetic voice turns through the probe client, the whole pipeline) stayed under 9 GB (4.66 GB at most), but the private `llama-server` grew about 50 MB every turn, 1.12 to 2.64 GB, and swap rose 0.55 GB, with the RAM prompt cache still off. `/debug` traced it.
+
+### Evidence
+
+- Qwen 3.5 is a hybrid model (recurrent layers next to attention). A recurrent state cannot be rolled back, so llama.cpp saves a copy of it, a context checkpoint, to reuse the prompt prefix on the next turn: the runner logs `created context checkpoint N of 32 (... size = 50.251 MiB)`, two per turn (end of the prompt and end of the reply), up to 32 per slot (`--ctx-checkpoints`, env `LLAMA_ARG_CTX_CHECKPOINTS`). The growth did not depend on the tokens each turn added, and it stopped at the cap.
+- A turn restores only the newest checkpoint at the end of the previous prompt; the one after the reply does not match, because the chat template renders the reply again.
+- Chat only, 32 turns with growing history, the bot's own server settings, first text measured by the client (two runs each where shown):
+
+| Checkpoints | `llama-server` | First text, median |
+|---|---|---|
+| 32 (default) | 1105 to 2635 MB | 0.40 s, 0.67 s |
+| 4 | 1105 to 1207 MB | 0.40 s, 0.42 s |
+| 2 | 1105 to 1176 MB | 0.49 s, 0.30 s |
+| 0 | 1055 to 1081 MB | 4.51 s (worst 8.87 s): the whole prompt every turn |
+
+- Run to run noise in first text (0.3 to 0.7 s) is larger than any difference between 2, 4, and 32.
+- Cancelled replies (half the sentence sent, cancelled after its first text, then the full sentence) at turns 10, 20, and 30 caused no full reprocessing at 2, 4, or 32.
+- Voice run with the cap at 4: runner 1.12 to 1.19 GB, total 3.08 to 3.17 GB, swap fell 0.12 GB, finished turns median 0.98 s, and the bot log shows `Ollama runner context checkpoints are capped`.
+
+### Options considered
+
+- **Cap at 4 (chosen)**: flat at about 1.2 GB, same first text, room for two cancelled replies in a row.
+- **Cap at 2**: also flat and passed the cancelled reply test, with less room.
+- **Keep the default of 32**: 1.6 GB more after 32 turns, which pushes a 16 GB Mac into swap.
+- **No checkpoints (0)**: the flattest, but every turn processes the whole prompt again, seconds per turn by turn 30.
+
+### Rationale
+
+The checkpoints are what keep the chat model fast on a long conversation, so they stay; only the newest one is used, so keeping 32 costs 1.6 GB for nothing. Four keeps the speed, flattens the runner, and leaves a margin for barge in. Like the prompt cache, the setting only works as an environment variable on the server, and the bot checks that the runner reports it.
+
 ## References
 
 **Project sources**:
