@@ -188,6 +188,11 @@ class TurnTimer(BaseObserver):
     A turn is held when Smart Turn's last prediction after that VAD stop said
     the sentence was unfinished: it then ended on Smart Turn's silence wait,
     which pushes no prediction. Its line starts `Turn timing (held):`.
+
+    A pause you resumed inside one turn (a VAD stop, then a VAD start before
+    the turn ended) runs on the same clock as Smart Turn's wait; the line shows
+    the longest one as `; longest pause X.XXs (N resumed)`. The user aggregator
+    broadcasts each VAD event both ways, so only the downstream copy counts.
     """
 
     def __init__(self):
@@ -195,6 +200,8 @@ class TurnTimer(BaseObserver):
         self._turn: dict[str, float] | None = None
         self._complete: bool | None = None  # Smart Turn's last prediction
         self._heard: list[str] = []
+        self._pause_start: float | None = None  # last VAD stop inside the turn
+        self._pauses: list[float] = []  # resumed pauses since the previous line
 
     async def on_push_frame(self, data: FramePushed):
         if not data.first_push:
@@ -204,7 +211,16 @@ class TurnTimer(BaseObserver):
         if spoken:
             # Every segment counts: a pause can split one turn into several.
             self._heard.append(frame.text.strip())
+        downstream = data.direction == FrameDirection.DOWNSTREAM
+        if isinstance(frame, VADUserStartedSpeakingFrame):
+            # Speech again before the turn ended: the silence was a pause.
+            if downstream and self._pause_start is not None:
+                self._pauses.append(now - self._pause_start)
+                self._pause_start = None
+            return
         if isinstance(frame, VADUserStoppedSpeakingFrame):
+            if downstream:
+                self._pause_start = now
             self._turn, self._complete = {"t0": now}, None
         elif self._turn is None:
             return
@@ -215,6 +231,7 @@ class TurnTimer(BaseObserver):
         elif spoken:
             self._turn.setdefault("stt_final" if frame.finalized else "stt", now)
         elif isinstance(frame, UserStoppedSpeakingFrame):
+            self._pause_start = None  # speech after the turn end is a new turn
             self._turn.setdefault("turn_end", now)
         elif isinstance(frame, LLMTextFrame):
             self._turn.setdefault("llm_first_text", now)
@@ -226,8 +243,10 @@ class TurnTimer(BaseObserver):
             t0 = turn.pop("t0")
             stages = ", ".join(f"{k} +{v - t0:.2f}s" for k, v in sorted(turn.items(), key=lambda kv: kv[1]))
             heard, self._heard = " ".join(self._heard), []
+            pauses, self._pauses, self._pause_start = self._pauses, [], None
+            pause = f"; longest pause {max(pauses):.2f}s ({len(pauses)} resumed)" if pauses else ""
             label = "Turn timing (held):" if self._complete is False else "Turn timing:"
-            logger.info(f'{label} {stages}; heard: "{heard}"')
+            logger.info(f'{label} {stages}{pause}; heard: "{heard}"')
 
 
 async def run_session(

@@ -26,5 +26,10 @@ done
 "$PY" "$ROOT/scripts/probe/client.py" $PORT probe 50 "$WORK/turns.wav"
 grep -aoE "Turn timing.*|ERROR.*" "$WORK/bot.log"
 # Finished and held turns, from the start of silence (spec 0001, probe summary).
-LOAD=$LOAD "$ROOT/scripts/probe/summary" "$WORK/bot.log"
+# A fallback engine answers to the earlier budget, 2.0 s and 2.5 s.
+TARGETS=()
+if [ "${STT_ENGINE:-}" = whisper ] || [ "${TTS_ENGINE:-}" = kokoro ]; then
+  TARGETS=(TARGET_MEDIAN=2.0 CEILING=2.5)
+fi
+env LOAD=$LOAD $TARGETS "$ROOT/scripts/probe/summary" "$WORK/bot.log"
 echo "full log: $WORK/bot.log"

@@ -31,9 +31,9 @@ Decide the local voice pipeline, the window shell, how the two talk, which local
 **Done when:** the stack is recorded in a spec (with a latency target from end of speech to first spoken word), and the empty window opens on your Mac and reaches a running pipeline process that reports healthy.
 - [x] Decide the stack (spec): `/architect stack & architecture`
 - [x] Scaffold from the decision: `/develop stack & architecture`
-- [ ] Build the Smart Turn wait revision (spec 0001, 2026-12-03): `/develop stack & architecture`
-  - [ ] 2.0 s wait and the resumed pause field on the timing line, with its check cases
-  - [ ] Summary: the pauses line and the 1.5 s / 2.0 s targets, 2.0 s / 2.5 s for the fallback engines
+- [x] Build the Smart Turn wait revision (spec 0001, 2026-12-03): `/develop stack & architecture`
+  - [x] 2.0 s wait and the resumed pause field on the timing line, with its check cases
+  - [x] Summary: the pauses line and the 1.5 s / 2.0 s targets, 2.0 s / 2.5 s for the fallback engines
 - [ ] Verify it: `/check verify stack & architecture`
 Spec [0001](../specs/0001-stack-architecture/index.md) · code in `bot/`, `app/`, `scripts/`
 
