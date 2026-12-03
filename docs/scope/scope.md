@@ -14,7 +14,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 
 | # | Feature | Phase | Status |
 |---|---------|-------|--------|
-| 1 | Stack & architecture | Foundation | done |
+| 1 | Stack & architecture | Foundation | in-progress |
 | 2 | Coding standards & tooling | Foundation | planned |
 | 3 | Data model | Foundation | planned |
 | 4 | Design system & UI foundation | Foundation | planned |
@@ -26,12 +26,15 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 
 ## Foundations
 
-### 1. Stack & architecture · done
+### 1. Stack & architecture · in-progress
 Decide the local voice pipeline, the window shell, how the two talk, which local models run speech and chat, and how the app starts and stops the pipeline process. Scaffold a runnable project from it.
 **Done when:** the stack is recorded in a spec (with a latency target from end of speech to first spoken word), and the empty window opens on your Mac and reaches a running pipeline process that reports healthy.
 - [x] Decide the stack (spec): `/architect stack & architecture`
 - [x] Scaffold from the decision: `/develop stack & architecture`
-- [x] Verify it: `/check verify stack & architecture`
+- [ ] Build the Smart Turn wait revision (spec 0001, 2026-12-03): `/develop stack & architecture`
+  - [ ] 2.0 s wait and the resumed pause field on the timing line, with its check cases
+  - [ ] Summary: the pauses line and the 1.5 s / 2.0 s targets, 2.0 s / 2.5 s for the fallback engines
+- [ ] Verify it: `/check verify stack & architecture`
 Spec [0001](../specs/0001-stack-architecture/index.md) · code in `bot/`, `app/`, `scripts/`
 
 ### 2. Coding standards & tooling
