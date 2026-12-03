@@ -6,8 +6,8 @@ _Steps derived from spec 0001 acceptance criteria and the latency update. `/chec
 - [x] Quit with Cmd+Q → `pgrep -f tutor_bot` prints nothing within 5 s → AC-2
 - [x] With the app at "Ready", kill the bot's private `ollama serve` (its pid is in the bot log) → the window shows "Starting the tutor…" or stays usable, then "Ready" by itself → AC-3
 - [x] Start the bot with `OLLAMA_BIN=/nonexistent` → `/health` answers `missing` with `ollama` and `brew install ollama && scripts/setup` → AC-3
-- [ ] First Start talking in a fresh debug bundle → the macOS microphone prompt shows the app's reason text; Deny → "Microphone blocked" with a button that opens Privacy & Security → AC-4
-- [ ] With speakers (no headphones), press Echo test and stay quiet → "Echo test passed", and the bot log shows `Echo test finished: 0 voice starts` → AC-6
+- [x] First Start talking in a fresh debug bundle → the macOS microphone prompt shows the app's reason text; Deny → "Microphone blocked" with a button that opens Privacy & Security → AC-4
+- [x] With speakers (no headphones), press Echo test and stay quiet → "Echo test passed", and the bot log shows `Echo test finished: 0 voice starts` → AC-6
 - [ ] Talk 10 turns with your own voice, using a few real mistakes ("Yesterday I go…") → each `Turn timing` line in `~/Library/Logs/english-skills/bot.log` shows the transcript with your mistake kept; on a quiet Mac (load average under 4), median at most 2.0 s and worst at most 2.5 s once 0.2 s is added → latency budget, Parakeet acceptance
 - [ ] Talk for 10 minutes → bot plus its private `ollama serve`, `llama-server`, and Phonon runner footprint (`footprint -p <pid>`) stays under 9 GB, the `llama-server` footprint stops growing after the first turns, and swap does not keep growing → AC-7
 
