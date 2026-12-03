@@ -34,6 +34,8 @@ Decide the local voice pipeline, the window shell, how the two talk, which local
 - [x] Build the Smart Turn wait revision (spec 0001, 2026-12-03): `/develop stack & architecture`
   - [x] 2.0 s wait and the resumed pause field on the timing line, with its check cases
   - [x] Summary: the pauses line and the 1.5 s / 2.0 s targets, 2.0 s / 2.5 s for the fallback engines
+- [ ] Build the Smart Turn wait raise (spec 0001, 2026-12-03): `/develop stack & architecture`
+  - [ ] 2.5 s wait in the config, `.env.example`, the summary docstring, and check case 1
 - [ ] Verify it: `/check verify stack & architecture`
 Spec [0001](../specs/0001-stack-architecture/index.md) · code in `bot/`, `app/`, `scripts/`
 
