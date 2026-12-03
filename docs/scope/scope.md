@@ -14,7 +14,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 
 | # | Feature | Phase | Status |
 |---|---------|-------|--------|
-| 1 | Stack & architecture | Foundation | in-progress |
+| 1 | Stack & architecture | Foundation | done |
 | 2 | Coding standards & tooling | Foundation | planned |
 | 3 | Data model | Foundation | planned |
 | 4 | Design system & UI foundation | Foundation | planned |
@@ -26,7 +26,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 
 ## Foundations
 
-### 1. Stack & architecture · in-progress
+### 1. Stack & architecture · done
 Decide the local voice pipeline, the window shell, how the two talk, which local models run speech and chat, and how the app starts and stops the pipeline process. Scaffold a runnable project from it.
 **Done when:** the stack is recorded in a spec (with a latency target from end of speech to first spoken word), and the empty window opens on your Mac and reaches a running pipeline process that reports healthy.
 - [x] Decide the stack (spec): `/architect stack & architecture`
