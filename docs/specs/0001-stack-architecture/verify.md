@@ -1,4 +1,4 @@
-# Verify: Stack & architecture · spec 0001 · updated 2026-12-02 (memory and first chunk fix)
+# Verify: Stack & architecture · spec 0001 · updated 2026-12-03 (speech model spike: Phonon with Kokoro fallback)
 _Steps derived from spec 0001 acceptance criteria and the latency update. `/check verify` runs these; `/test` locks the durable ones._
 
 ## UI / manual
@@ -9,7 +9,7 @@ _Steps derived from spec 0001 acceptance criteria and the latency update. `/chec
 - [ ] First Start talking in a fresh debug bundle → the macOS microphone prompt shows the app's reason text; Deny → "Microphone blocked" with a button that opens Privacy & Security → AC-4
 - [ ] With speakers (no headphones), press Echo test and stay quiet → "Echo test passed", and the bot log shows `Echo test finished: 0 voice starts` → AC-6
 - [ ] Talk 10 turns with your own voice, using a few real mistakes ("Yesterday I go…") → each `Turn timing` line in `~/Library/Logs/english-skills/bot.log` shows the transcript with your mistake kept; on a quiet Mac (load average under 4), median at most 2.0 s and worst at most 2.5 s once 0.2 s is added → latency budget, Parakeet acceptance
-- [ ] Talk for 10 minutes → bot plus its private `ollama serve` and `llama-server` footprint (`footprint -p <pid>`) stays under 9 GB, the `llama-server` footprint stops growing after the first turns, and swap does not keep growing → AC-7
+- [ ] Talk for 10 minutes → bot plus its private `ollama serve`, `llama-server`, and Phonon runner footprint (`footprint -p <pid>`) stays under 9 GB, the `llama-server` footprint stops growing after the first turns, and swap does not keep growing → AC-7
 
 ## Commands
 - [ ] `lsof -iTCP -sTCP:LISTEN | grep python` → only `127.0.0.1` → AC-5
@@ -25,8 +25,20 @@ _Steps derived from spec 0001 acceptance criteria and the latency update. `/chec
 - [ ] Start the bot with `PARAKEET_REPO=mlx-community/does-not-exist BOT_TOKEN=t BOT_PORT=7862 bot/.venv/bin/python -m tutor_bot` → `/health` answers `{"status":"missing","missing":["stt_model"],"fix":"scripts/setup"}` → value sourcing: health
 - [ ] Feed the first clause aggregator "That costs 1,000 dollars, which is a lot." and "We meet at 10:30, right after lunch." → first chunks `That costs 1,000 dollars,` and `We meet at 10:30,`; "Nice work, really nice work, friend." → `Nice work, really nice work,` → value sourcing: speak early
 - [ ] Feed the aggregator "I really think that the weather today is perfect for a long walk." → first chunk `I really think that the weather` (6 words), then the rest as one sentence → value sourcing: speak early (cap)
-- [ ] Send the TTS "That is **great** news." → Kokoro receives `That is great news.` → value sourcing: speak (markdown filter)
+- [ ] Send the TTS "That is **great** news." → the voice service receives `That is great news.`, with Phonon and with `TTS_ENGINE=kokoro` → value sourcing: speak (markdown filter)
+- [ ] While the app runs, `curl -s http://127.0.0.1:<private port>/api/ps` → both `qwen3.5:4b-q4_K_M` and `phonon:31m-en` are loaded → value sourcing: private Ollama (two models)
+- [ ] Start the bot with `TTS_MODEL=phonon:does-not-exist` → `/health` answers `missing` with `tts_model` and `ollama pull phonon:does-not-exist`, and the window names the speech model → AC-3
+- [ ] `TTS_ENGINE=kokoro scripts/probe/run` → 3 turns, Kokoro speaks, no ERROR lines → TTS fallback (value sourcing: speak)
+- [ ] Speak over the tutor while Phonon is talking → its audio stops within a moment and the log shows no stream error → barge in with the Phonon service
+- [ ] Run `PhononTTSService` against a stub server that streams PCM in uneven chunks → frames play in order, the TTFB metric closes, and an empty answer leaves no open metric → PhononTTSService contract
+- [ ] With the app at "Ready" and after 60 spoken replies, `curl -s http://127.0.0.1:<private port>/api/ps` → the chat model and Phonon are both still loaded, with `expires_at` far in the future (the keep alive of -1 reaches the speech model too), and no `Turn timing` line shows a reload jump → value sourcing: private Ollama (two models)
+- [ ] Kill the Phonon runner (`pgrep -P <ollama serve pid>`, the `runner --model phonon` one) while the tutor talks → that chunk is lost, the log shows the speech error and a restart, health goes `loading` then `ready`, and the next reply speaks → model error watch
+- [ ] Start the bot against an Ollama without speech support, or with `TTS_VOICE=NoSuchVoice` → `/health` answers `missing` with `tts_speech` and the fix naming `brew upgrade ollama` and `tts_engine = "kokoro"` → value sourcing: health (`tts_speech`)
+- [ ] Start the bot with both `LLM_MODEL` and `TTS_MODEL` set to tags that are not pulled → `fix` holds both `ollama pull` commands joined with `&&`, and the window shows one line for each → value sourcing: health (several missing)
+- [ ] Start the bot with `TTS_ENGINE=nope` → it exits at start with a message naming `phonon` and `kokoro` → config validation
+- [ ] Run `scripts/setup`, then open the app from Finder → the bot log shows the engines, models, and voice from `config.toml` (`tts_engine`, `tts_model`, `tts_voice`, `stt_engine`) → value sourcing: spawn bot
+- [ ] After Cmd+Q, `pgrep -f "ollama runner"` and `pgrep -f llama-server` show nothing the app started (your own Ollama's runners, if any, stay) → AC-2 with two runners
 
 ## Acceptance-criteria coverage
 - AC-1 … app opens to Ready · AC-2 … quit stops the bot · AC-3 … Ollama missing and recovery · AC-4 … microphone prompt and blocked state · AC-5 … loopback and 401 · AC-6 … echo test · AC-7 … 10 minute memory
-- Latency budget … `scripts/probe/run` and 10 turns of your voice · Value sourcing rows: STT engine (whisper fallback), health (stt_model, ollama), private Ollama (port, settings, cache off), speak early (aggregator cases, cap), speak (markdown filter), turn timing log (every probe run)
+- Latency budget … `scripts/probe/run` and 10 turns of your voice · Value sourcing rows: STT engine (whisper fallback), health (stt_model, ollama), private Ollama (port, settings, cache off), speak early (aggregator cases, cap), speak (markdown filter, engine, Phonon fallback), PhononTTSService contract, turn timing log (every probe run)

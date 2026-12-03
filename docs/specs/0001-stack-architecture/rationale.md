@@ -217,6 +217,55 @@ No setting helps both alone and under load; the load itself dominates.
 
 Every remaining second is in stages that share the Mac's CPU and GPU with the rest of the system: Kokoro on the CPU, the chat model on the GPU, and whatever you have open. The cheap levers are measured and spent (MTP, threads) or taken (the cap down to 6). Reaching 1.5 s needs a different TTS design, which deserves its own measured spike rather than another tweak. Measuring on a quiet Mac, defined by a load average anyone can read, keeps the check repeatable.
 
+## Speech model spike (2026-12-03)
+
+### Context
+
+The budget revision left one lever for the 1.5 s goal: a voice that plays while it generates. The engineer also asked for something that feels like a live voice assistant (one model that hears and speaks, with no separate chat model). Ollama 0.40 added speech models, and its library now carries two candidates that run on the private server the bot already owns. The pass bar was set before measuring: an end to end model replaces the cascade (Parakeet, chat model, Kokoro) only if it recasts at least 8 of 10 seeded mistakes, keeps the median at or under 1.5 s, and still gives a transcript of the learner's words. Only Apache licensed checkpoints were allowed. Every number below was measured on the M4 with a load average between 2.5 and 3.3, on the engineer's own Ollama (0.40.13).
+
+### Evidence: Phonon against Kokoro
+
+Same sentence ("Oh, you went to the park yesterday? That sounds lovely. What did you do there?", 15 words), median of 3 to 5:
+
+| Voice | Whole reply synthesized | While the chat model generates | Plays before it finishes | Memory |
+|---|---|---|---|---|
+| Kokoro (`af_heart`, CPU) | 0.97 s | slower (0.65 to 0.68 s for 8 words, earlier revision) | no | part of the bot |
+| Phonon 31M (`default`, GPU) | 0.12 s | 0.28 s (worst 0.29 s) | yes, streamed PCM | runner 274 to 348 MB over 60 replies, no upward trend |
+
+Shorter inputs were faster still (5 and 6 words: 0.05 to 0.09 s for 2 s of audio). Five voices were saved as samples and the engineer picked Freya by ear.
+
+### Evidence: LFM3-Audio-2B (`lfm3-audio:2b`, 2.1B, nvfp4, MLX runner)
+
+How Ollama 0.40.13 exposes it, checked by logging the CLI's requests through a local proxy: audio goes in through the chat API (base64 WAV in a message's `images` field) and text comes out; speech comes out only through `/v1/audio/speech` from text. `ollama run --voice` with this model reads the prompt aloud; it does not chat by voice. The interleaved voice to voice mode the model card describes is not reachable through Ollama's API today, so "end to end" here means audio in, text out, then a separate voice. Loaded size 2.6 GB; first text 0.12 s after the audio is sent (median of 10, warm), against 0.49 s for the current chat model on the transcript plus about 0.17 s for Parakeet. Its own transcription endpoint gave the learner's words in 0.23 s, but changed two of ten ("I am agree" became "I agree", "twenty five" became "25").
+
+Recasts, same system prompt for both models, 10 sentences spoken with the macOS voice Samantha:
+
+| Mistake | LFM3-Audio-2B | Current chat model (`qwen3.5:4b-q4_K_M`) |
+|---|---|---|
+| Yesterday I go to the park | echoed corrected ("went") | ignored |
+| I am living here since two years | echoed uncorrected | partial ("you have been here") |
+| She don't like coffee | asked "Is that correct?" | ignored |
+| I have twenty five years old | echoed uncorrected | recast ("you are twenty five") |
+| We discussed about the project | echoed uncorrected | avoided the phrase |
+| I didn't went to work | echoed corrected | recast |
+| My brother is more tall than me | echoed uncorrected | corrected out loud |
+| I am agree with you | echoed corrected | ignored |
+| There is many people | echoed corrected | corrected out loud |
+| I need to do a decision | echoed corrected ("decide") | ignored |
+| **Correct form present** | **5 of 10**, by repeating the learner's sentence | **3 natural recasts**, 5 if out loud corrections count |
+
+### Options considered
+
+- **Phonon replaces Kokoro, Kokoro stays as fallback (chosen)**: removes synthesis from the critical path, flat memory, runs on the server the bot already owns. Con: a second runner and a weeks old Ollama feature; two TTS paths to keep alive.
+- **Phonon only, drop Kokoro**: one less dependency. Con: no way back without a code change if an Ollama upgrade breaks speech.
+- **Keep Kokoro**: no change. Con: the 1.5 s goal stays out of reach.
+- **LFM3-Audio-2B in place of Parakeet and the chat model**: about 0.5 s sooner to first text and one model less. Con: 5 of 10 recasts against a bar of 8, mostly by parroting the sentence; no voice to voice mode through Ollama; a second call for the transcript, which also changes some mistakes. Rejected for now; retested after the prompt work of feature 5.
+- **Moshi, Qwen2.5-Omni, MiniCPM-o**: not measured. Moshi is truly full duplex but takes no tutor persona; the Omni models are larger (about 6 to 8 GB for 7B at 4 bit) and their speech output on MLX is unverified. Not worth a download while a 2 GB candidate in the existing server failed on correction quality rather than speed.
+
+### Rationale
+
+The cascade's slow parts were Kokoro (CPU, nothing plays until a chunk is done) and the chat model; Phonon removes the first at almost no memory cost and inside the process tree the bot already manages, so the change is small and the fallback is one variable. The end to end model looked like the live assistant the engineer asked for, but its speed came with worse corrections, which are the product. The spike also showed that the current chat model misses most recasts with today's prompt; that is a conversation design problem for feature 5, recorded there with the same 10 sentences as its check, and the end to end model gets a fair second look once that prompt exists. The 31M Phonon tag is pinned because `latest` could move to a noncommercial checkpoint.
+
 ## References
 
 **Project sources**:
@@ -240,3 +289,7 @@ Every remaining second is in stages that share the Mac's CPU and GPU with the re
 - Pipecat text to speech (text aggregation modes): https://docs.pipecat.ai/pipecat/learn/text-to-speech.md
 - Ollama library, Qwen 3.5 tags (MLX, GGUF, and MTP builds): https://ollama.com/library/qwen3.5/tags
 - llama.cpp host memory prompt cache (`--cache-ram`): https://github.com/ggml-org/llama.cpp/pull/16391
+- Ollama library, Phonon (tags, licenses, Apple Silicon only): https://ollama.com/library/phonon
+- Ollama library, LFM3-Audio: https://ollama.com/library/lfm3-audio
+- Ollama speech guide (`/v1/audio/speech`, streamed PCM at 24 kHz): https://docs.ollama.com/capabilities/speech
+- Ollama OpenAI compatibility (speech and transcription fields): https://docs.ollama.com/api/openai-compatibility
