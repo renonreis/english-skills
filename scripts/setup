@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+# One time setup for English Skills (spec 0001): Python env, speech models,
+# the chat and voice models, and the app's config file with absolute paths
+# and the engines it set up (an app opened from Finder does not see your
+# terminal's PATH or variables). Run it again to switch engines, for example
+# `TTS_ENGINE=kokoro scripts/setup`.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+LLM_MODEL="${LLM_MODEL:-qwen3.5:4b-q4_K_M}"
+STT_ENGINE="${STT_ENGINE:-parakeet}"
+TTS_ENGINE="${TTS_ENGINE:-phonon}"
+# Defaults match TTS_DEFAULTS in bot/src/tutor_bot/config.py.
+case "$TTS_ENGINE" in
+  phonon) TTS_MODEL="${TTS_MODEL:-phonon:latest}"; TTS_VOICE="${TTS_VOICE:-Freya}" ;;
+  kokoro) TTS_MODEL=""; TTS_VOICE="${TTS_VOICE:-af_heart}" ;;
+  *) echo "TTS_ENGINE must be phonon or kokoro, not $TTS_ENGINE" >&2; exit 1 ;;
+esac
+OLLAMA_MIN="0.40.9"  # first release with speech models
+CONFIG_DIR="$HOME/Library/Application Support/english-skills"
+
+need() { command -v "$1" >/dev/null || { echo "Missing $1: $2" >&2; exit 1; }; }
+need uv "brew install uv"
+need ollama "install Ollama from https://ollama.com"
+
+# True when version $1 is at least $2 (dotted numbers).
+version_at_least() {
+  local IFS=.
+  local -a have=($1) want=($2)
+  local i
+  for i in 0 1 2; do
+    (( ${have[i]:-0} > ${want[i]:-0} )) && return 0
+    (( ${have[i]:-0} < ${want[i]:-0} )) && return 1
+  done
+  return 0
+}
+
+if [ "$TTS_ENGINE" = phonon ]; then
+  OLLAMA_VERSION="$(ollama --version 2>&1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | tail -1)"
+  if ! version_at_least "${OLLAMA_VERSION:-0}" "$OLLAMA_MIN"; then
+    echo "Ollama ${OLLAMA_VERSION:-unknown} cannot speak; the tutor's voice needs $OLLAMA_MIN or newer. Run: brew upgrade ollama" >&2
+    exit 1
+  fi
+fi
+
+echo "1/4 Python environment"
+(cd "$ROOT/bot" && uv sync --quiet)
+PY="$ROOT/bot/.venv/bin/python"
+
+echo "2/4 Speech models ($STT_ENGINE speech to text, Silero, Smart Turn$([ "$TTS_ENGINE" = kokoro ] && echo ", Kokoro"))"
+STT_ENGINE="$STT_ENGINE" TTS_ENGINE="$TTS_ENGINE" HF_HUB_OFFLINE=0 "$PY" - <<'PY'
+import os
+from huggingface_hub import snapshot_download
+from tutor_bot.config import PARAKEET_REPO, WHISPER_REPO
+
+# Only the selected recognizer; Parakeet is about 4.6 GB on disk.
+snapshot_download(PARAKEET_REPO if os.environ["STT_ENGINE"] == "parakeet" else WHISPER_REPO)
+if os.environ["TTS_ENGINE"] == "kokoro":
+    from pipecat.services.kokoro.tts import KOKORO_CACHE_DIR, _ensure_model_files
+
+    _ensure_model_files(KOKORO_CACHE_DIR / "kokoro-v1.0.onnx", KOKORO_CACHE_DIR / "voices-v1.0.bin")
+# Silero and Smart Turn v3 ship inside the pipecat package; nothing to fetch.
+print("   speech models ready")
+PY
+
+PULL=("$LLM_MODEL")
+[ -n "$TTS_MODEL" ] && PULL+=("$TTS_MODEL")
+echo "3/4 Ollama models: ${PULL[*]}"
+# Pull through your own Ollama when it is running; else through a temporary
+# server on a free port, stopped on exit. The app runs its own server later.
+HOST="127.0.0.1:11434"
+if ! curl -sf "http://$HOST/api/tags" >/dev/null; then
+  TMP_PORT="$("$PY" -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
+  HOST="127.0.0.1:$TMP_PORT"
+  OLLAMA_HOST="$HOST" OLLAMA_NOPRUNE=1 ollama serve >/dev/null 2>&1 &
+  TMP_PID=$!
+  trap 'kill "$TMP_PID" 2>/dev/null || true' EXIT
+  for _ in $(seq 1 100); do
+    curl -sf "http://$HOST/api/version" >/dev/null && break
+    sleep 0.2
+  done
+fi
+for model in "${PULL[@]}"; do OLLAMA_HOST="$HOST" ollama pull "$model"; done
+# `latest` is a moving tag: never run a voice whose license is not Apache 2.0
+# (the 40M Phonon checkpoints are noncommercial).
+if [ -n "$TTS_MODEL" ]; then
+  LICENSE="$(OLLAMA_HOST="$HOST" ollama show --license "$TTS_MODEL" | sed -n 1,3p)"
+  if ! printf '%s' "$LICENSE" | grep -q "Apache License"; then
+    echo "$TTS_MODEL is not under the Apache License, so setup stops here. License starts with:" >&2
+    printf '%s\n' "$LICENSE" >&2
+    exit 1
+  fi
+fi
+
+echo "4/4 App config"
+mkdir -p "$CONFIG_DIR"
+cat > "$CONFIG_DIR/config.toml" <<TOML
+# Written by scripts/setup. Absolute paths and the models the app starts the bot with.
+repo = "$ROOT"
+python = "$PY"
+ollama = "$(command -v ollama)"
+llm_model = "$LLM_MODEL"
+stt_engine = "$STT_ENGINE"
+tts_engine = "$TTS_ENGINE"
+tts_model = "$TTS_MODEL"
+tts_voice = "$TTS_VOICE"
+TOML
+echo "   wrote $CONFIG_DIR/config.toml"
+echo "Setup done."
