@@ -31,7 +31,7 @@ Decide the local voice pipeline, the window shell, how the two talk, which local
 **Done when:** the stack is recorded in a spec (with a latency target from end of speech to first spoken word), and the empty window opens on your Mac and reaches a running pipeline process that reports healthy.
 - [x] Decide the stack (spec): `/architect stack & architecture`
 - [x] Scaffold from the decision: `/develop stack & architecture`
-- [ ] Verify it: `/check verify stack & architecture`
+- [x] Verify it: `/check verify stack & architecture`
 Spec [0001](../specs/0001-stack-architecture/index.md) · code in `bot/`, `app/`, `scripts/`
 
 ### 2. Coding standards & tooling
