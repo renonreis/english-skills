@@ -166,16 +166,22 @@ class TurnTimer(BaseObserver):
 
     The zero point is the last VAD stop before the turn ended, so the numbers
     add up to the latency budget in spec 0001 (minus the VAD stop silence).
+    The line ends with what the recognizer heard, so you can check that it
+    keeps your mistakes, and see why a turn ended late.
     """
 
     def __init__(self):
         super().__init__()
         self._turn: dict[str, float] | None = None
+        self._heard: list[str] = []
 
     async def on_push_frame(self, data: FramePushed):
         if not data.first_push:
             return
         frame, now = data.frame, time.monotonic()
+        if isinstance(frame, TranscriptionFrame) and frame.text.strip():
+            # Every segment counts: a pause can split one turn into several.
+            self._heard.append(frame.text.strip())
         if isinstance(frame, VADUserStoppedSpeakingFrame):
             self._turn = {"t0": now}
         elif self._turn is None:
@@ -193,7 +199,8 @@ class TurnTimer(BaseObserver):
             turn["bot_speaking"] = now
             t0 = turn.pop("t0")
             stages = ", ".join(f"{k} +{v - t0:.2f}s" for k, v in sorted(turn.items(), key=lambda kv: kv[1]))
-            logger.info(f"Turn timing: {stages}")
+            heard, self._heard = " ".join(self._heard), []
+            logger.info(f'Turn timing: {stages}; heard: "{heard}"')
 
 
 async def run_session(
