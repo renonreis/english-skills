@@ -266,6 +266,28 @@ Recasts, same system prompt for both models, 10 sentences spoken with the macOS 
 
 The cascade's slow parts were Kokoro (CPU, nothing plays until a chunk is done) and the chat model; Phonon removes the first at almost no memory cost and inside the process tree the bot already manages, so the change is small and the fallback is one variable. The end to end model looked like the live assistant the engineer asked for, but its speed came with worse corrections, which are the product. The spike also showed that the current chat model misses most recasts with today's prompt; that is a conversation design problem for feature 5, recorded there with the same 10 sentences as its check, and the end to end model gets a fair second look once that prompt exists. The voice comes from `phonon:latest` (the 31M English checkpoint plus Gradium's 40 voice pack, Apache 2.0 per its license layer); `phonon:31m-en` turned out to carry only the `default` voice, found during the build (2026-12-03), so setup checks the license after each pull instead of pinning that tag.
 
+## Turn end revision (2026-12-03)
+
+### Context
+
+`/check verify` of this spec measured 11 turns of the engineer's own voice in the app. Ten met the budget; one took 3.74 s against the 2.5 s ceiling. Its line showed the transcript at +0.14 s but the turn end at +3.02 s, so nothing in the pipeline was slow: the turn itself ended late. `/debug` traced it to Smart Turn, and the fix is a spec decision (which turns the budget covers), not a code bug. The same run found that the `Turn timing` line had no transcript text, so the "your mistake is kept" check could not be read from it; that was a logging gap, fixed in code (commit 8c52aa6).
+
+### Evidence: the held turn is Smart Turn's designed wait
+
+- Pipecat 1.17 builds `TurnAnalyzerUserTurnStopStrategy(LocalSmartTurnAnalyzerV3())` when the bot gives no stop strategy, and `SmartTurnParams.stop_secs` defaults to `STOP_SECS = 3` (`pipecat/audio/turn/smart_turn/base_smart_turn.py`). When Smart Turn judges the audio unfinished, the turn ends only after 3000 ms of silence.
+- Reproduced at `LOG_LEVEL=DEBUG` with Kokoro sentences that end in a filler ("I think that, um,", "My favorite food is, uh..."): the log shows `EndOfTurnState.INCOMPLETE`, then `End of Turn complete due to stop_secs. Silence in ms: 3000.0`. Those turns took 3.64, 3.66, 3.75 and 4.02 s from the start of silence (the engineer's own was 3.74 s), with the reply 0.44 to 0.82 s after the turn end.
+- A held turn has a deterministic marker: at each pause Smart Turn pushes a `MetricsFrame` with `TurnMetricsData(is_complete=...)` through the user aggregator, and the silence wait pushes none, so a turn whose last prediction said unfinished ended on the wait. With Parakeet the gap shows it too (turn end about 2.9 s after the transcript), but not with Whisper: its transcripts are not finalized, so its finished turns end on the 2.5 s transcript timer and a gap rule would call them held (found by the cross check of this revision).
+- Smart Turn is not stable on borderline audio: the same Kokoro clip ("...and then,") was judged complete in one run and unfinished in the next.
+
+### Options considered
+
+- **A. Keep the 3 s wait; the budget counts finished turns, held turns have their own bound (chosen)**: the learner is never cut off while looking for a word. Held turns are counted and bounded (the same 2.5 s ceiling once the wait is taken out, about 4 s in all) instead of failing the ceiling. Con: a finished sentence that Smart Turn misjudges waits about 4 s, and the budget alone no longer shows a rise in held turns (the held count does).
+- **B. Lower `stop_secs` (for example 1.0 to 1.5 s) so every turn fits the 2.5 s ceiling**: one rule for every turn, and misjudged sentences cost less. Con: any pause longer than the new wait ends the turn while the learner is still searching for a word, which is exactly what learners do most and the reason Smart Turn is in the stack; the tutor would then answer half a sentence.
+
+### Rationale
+
+The latency budget exists to keep the pipeline fast; a held turn is not the pipeline being slow, it is the tutor choosing to wait, and for a language learner that patience matters more than a second saved. Measuring held turns apart keeps both promises honest: finished turns still answer to the 2.0 s and 2.5 s budget, and held turns to the same ceiling once the wait is taken out, so the fallback voice is judged by one standard (a fixed 1.0 s bound after the turn end, the first draft, was stricter than the budget itself and would have failed Kokoro). The wait is set in code so a Pipecat upgrade cannot change it silently. Two follow ups keep the cost visible: counting how often a finished sentence gets held (from the heard text now on the timing line), which reopens option B if it passes 2 in 10, and a "still listening" cue in feature 5 so the 3 s reads as patience.
+
 ## References
 
 **Project sources**:

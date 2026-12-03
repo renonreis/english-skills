@@ -1,4 +1,4 @@
-# Verify: Stack & architecture · spec 0001 · updated 2026-12-03 (speech model spike: Phonon with Kokoro fallback)
+# Verify: Stack & architecture · spec 0001 · updated 2026-12-03 (turn end revision: finished and held turns)
 _Steps derived from spec 0001 acceptance criteria and the latency update. `/check verify` runs these; `/test` locks the durable ones._
 
 ## UI / manual
@@ -8,19 +8,24 @@ _Steps derived from spec 0001 acceptance criteria and the latency update. `/chec
 - [x] Start the bot with `OLLAMA_BIN=/nonexistent` → `/health` answers `missing` with `ollama` and `brew install ollama && scripts/setup` → AC-3
 - [x] First Start talking in a fresh debug bundle → the macOS microphone prompt shows the app's reason text; Deny → "Microphone blocked" with a button that opens Privacy & Security → AC-4
 - [x] With speakers (no headphones), press Echo test and stay quiet → "Echo test passed", and the bot log shows `Echo test finished: 0 voice starts` → AC-6
-- [ ] Talk 10 turns with your own voice, using a few real mistakes ("Yesterday I go…") → each `Turn timing` line in `~/Library/Logs/english-skills/bot.log` shows the transcript with your mistake kept; on a quiet Mac (load average under 4), median at most 2.0 s and worst at most 2.5 s once 0.2 s is added → latency budget, Parakeet acceptance
+- [ ] On a quiet Mac (load average under 4), talk with your own voice until you have 10 finished turns, using a few real mistakes ("Yesterday I go…"), then run `scripts/probe/summary ~/Library/Logs/english-skills/bot.log <turns you spoke>` → each `Turn timing` line shows the heard text with your mistake kept; finished turns: median at most 2.0 s and worst at most 2.5 s; held turns: each within 2.5 s once the wait is taken out; note how many held turns were sentences you had finished (Follow-up) → latency budget, Parakeet acceptance
 - [ ] Talk for 10 minutes → bot plus its private `ollama serve`, `llama-server`, and Phonon runner footprint (`footprint -p <pid>`) stays under 9 GB, the `llama-server` footprint stops growing after the first turns, and swap does not keep growing → AC-7
 
 ## Commands
 - [x] `lsof -iTCP -sTCP:LISTEN | grep python` → only `127.0.0.1` → AC-5
 - [x] While the app runs, `lsof -iTCP -sTCP:LISTEN | grep ollama` → the private server listens only on `127.0.0.1`; after Cmd+Q it is gone within 5 s (your own Ollama on 11434, if any, stays) → AC-2, AC-5
 - [x] While the app runs, `ps -o pid,pgid,command` for the bot, its `ollama serve`, and the `llama-server` runner → all three share one process group → AC-2
-- [x] Kill the private `llama-server` runner, then speak → the turn fails once, the bot restarts the server, health goes `loading` then `ready`, and the next turn answers → AC-3
+- [x] Kill the private `llama-server` runner, then speak → Ollama loads the runner again by itself and the turn answers, a little later, with no error; kill the private `ollama serve` while the tutor answers → the log shows the chat error and a restart, health goes `loading` then `ready`, and the next turn answers → AC-3, model error watch
 - [x] Bot log after start → `prompt cache is disabled` from the runner, and the chat model is `qwen3.5:4b-q4_K_M` → value sourcing: private Ollama
 - [x] Replay 30 distinct turns against the private server and sample the `llama-server` footprint every 10 → flat after the first session → AC-7
 - [x] `curl -s http://127.0.0.1:<port>/health` without the token → 401 → AC-5
-- [x] `scripts/probe/run` (app closed) → 3 turns, no ERROR lines, the summary line shows a load average under 4 and meets median at most 2.0 s and worst at most 2.5 s → latency budget
-- [x] `scripts/probe/run` while the machine is busy (load average 4 or more) → the summary line says `NOT COUNTED` → latency budget (quiet Mac rule)
+- [ ] `scripts/probe/run` (app closed) → 3 turns, no ERROR lines; the summary shows a load average under 4, the finished line meets median at most 2.0 s and worst at most 2.5 s, and any held turn is on the held line and within 2.5 s with the wait taken out → latency budget
+- [ ] `scripts/probe/run` while the machine is busy (load average 4 or more) → the summary says `NOT COUNTED` → latency budget (quiet Mac rule)
+- [ ] `scripts/probe/run` twice back to back (app closed) → both runs print the finished and held lines, with no `no turns measured` and no `Binary file matches` → probe trap fix
+- [ ] `bot/.venv/bin/python scripts/probe/check_turn_timer.py` → passes: a turn whose last Smart Turn prediction says unfinished gives a line starting `Turn timing (held):`, one that says complete or has no prediction gives `Turn timing:`; a turn split by a pause, a blank transcript, and a reply interrupted before it spoke give the heard text and stage times Value sourcing names → value sourcing: turn timing log
+- [ ] `STT_ENGINE=whisper scripts/probe/run` → the held line counts only turns Smart Turn judged unfinished; a finished Whisper turn, which ends on the 2.5 s transcript timer, stays on the finished line → value sourcing: turn timing log (held)
+- [ ] `user_turn_strategies(config)` with no variable → one stop strategy whose Smart Turn analyzer has `params.stop_secs` 3.0; with `SMART_TURN_STOP_SECS=1.5` → 1.5; start the bot with `SMART_TURN_STOP_SECS=0` or `9` → it exits at start naming 0.5 to 4.0 → value sourcing: Smart Turn wait
+- [ ] After a session in the app, `scripts/probe/summary ~/Library/Logs/english-skills/bot.log 15` → it prints `finished N of M` and `held N of M` lines and the load average from that session's `Session started` line → value sourcing: probe summary on the app log
 - [x] `STT_ENGINE=whisper scripts/probe/run` → 3 turns, `stt_final` about 1.1 s, no ERROR lines → STT fallback (value sourcing: STT engine)
 - [x] Start the bot with `PARAKEET_REPO=mlx-community/does-not-exist BOT_TOKEN=t BOT_PORT=7862 bot/.venv/bin/python -m tutor_bot` → `/health` answers `{"status":"missing","missing":["stt_model"],"fix":"scripts/setup"}` → value sourcing: health
 - [x] Feed the first clause aggregator "That costs 1,000 dollars, which is a lot." and "We meet at 10:30, right after lunch." → first chunks `That costs 1,000 dollars,` and `We meet at 10:30,`; "Nice work, really nice work, friend." → `Nice work, really nice work,` → value sourcing: speak early
@@ -42,4 +47,4 @@ _Steps derived from spec 0001 acceptance criteria and the latency update. `/chec
 
 ## Acceptance-criteria coverage
 - AC-1 … app opens to Ready · AC-2 … quit stops the bot · AC-3 … Ollama missing and recovery · AC-4 … microphone prompt and blocked state · AC-5 … loopback and 401 · AC-6 … echo test · AC-7 … 10 minute memory
-- Latency budget … `scripts/probe/run` and 10 turns of your voice · Value sourcing rows: STT engine (whisper fallback), health (stt_model, ollama), private Ollama (port, settings, cache off), speak early (aggregator cases, cap), speak (markdown filter, engine, Phonon fallback), PhononTTSService contract, turn timing log (every probe run)
+- Latency budget … `scripts/probe/run` and 10 finished turns of your voice, held turns bounded apart · Turn end revision … held tag, Smart Turn wait, summary on the probe and app logs, probe trap · Value sourcing rows: STT engine (whisper fallback), health (stt_model, ollama), private Ollama (port, settings, cache off), speak early (aggregator cases, cap), speak (markdown filter, engine, Phonon fallback), PhononTTSService contract, turn timing log (every probe run)
