@@ -12,7 +12,7 @@ and 2.5 for a fallback engine), else 1.5 and 2.0.
 
 Then the pauses you resumed: how many lines carry a `longest pause` field, and
 the longest of them. Compare it with Smart Turn's wait (SMART_TURN_STOP_SECS,
-2.0 s by default) yourself: one within 0.5 s of it is a near miss. A pause that
+2.5 s by default) yourself: one within 0.5 s of it is a near miss. A pause that
 ended the turn never shows here, only in the heard text.
 
 The load average comes from LOAD when set (scripts/probe/run measures it

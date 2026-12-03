@@ -23,12 +23,14 @@ TTS_DEFAULTS: dict[str, tuple[str | None, str]] = {
 }
 
 # How long Smart Turn waits in silence after a sentence it judges unfinished
-# (spec 0001, Smart Turn wait revision). Pipecat's own default is 3 s; with a
-# learner's real voice most held sentences were already finished, so the tutor
-# waits 2 s. It is set here so an upgrade cannot change it unnoticed. Past 5 s
-# the user aggregator ends the turn anyway (its user_turn_stop_timeout), so the
-# range stops below that.
-SMART_TURN_STOP_SECS = 2.0
+# (spec 0001). Pipecat's own default is 3 s; with a learner's real voice most
+# held sentences were already finished, so the wait went to 2 s (Smart Turn
+# wait revision), then to 2.5 s when a pause to find a word came within 0.1 s
+# of it (Smart Turn wait raise). It stops there: a pause near 2.5 s calls for a
+# better turn end check, not a longer wait. It is set here so an upgrade cannot
+# change it unnoticed. Past 5 s the user aggregator ends the turn anyway (its
+# user_turn_stop_timeout), so the range stops below that.
+SMART_TURN_STOP_SECS = 2.5
 SMART_TURN_STOP_RANGE = (0.5, 4.0)
 
 SYSTEM_PROMPT = (
