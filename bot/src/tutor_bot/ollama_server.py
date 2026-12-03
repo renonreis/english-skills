@@ -24,6 +24,11 @@ from loguru import logger
 SERVER_ENV = {
     # llama.cpp's RAM prompt cache keeps about 60 MB per turn, up to 8 GB.
     "LLAMA_ARG_CACHE_RAM": "0",
+    # Qwen 3.5 is hybrid, so the runner saves a 50 MB copy of its recurrent state
+    # (a context checkpoint) every turn, up to 32 by default (1.6 GB). A turn only
+    # restores the newest one; 0 or 1 makes every turn process the whole prompt
+    # again (measured 4.5 to 8.9 s). 4 keeps it flat and leaves room for barge in.
+    "LLAMA_ARG_CTX_CHECKPOINTS": "4",
     # The chat model and Phonon stay loaded together (spec 0001, speech model spike).
     "OLLAMA_MAX_LOADED_MODELS": "2",
     # Offline: no calls to ollama.com.
@@ -43,6 +48,8 @@ STOP_GRACE_SECS = 3.0
 
 # The runner prints this when the RAM prompt cache is off.
 CACHE_OFF_LINE = "prompt cache is disabled"
+# And this when it took the context checkpoint cap.
+CHECKPOINTS_LINE = f"context checkpoints enabled, max = {SERVER_ENV['LLAMA_ARG_CTX_CHECKPOINTS']},"
 ADDRESS_IN_USE = "address already in use"
 
 
@@ -65,6 +72,7 @@ class PrivateOllama:
         self.binary = binary
         self.port: int | None = None
         self.cache_off_seen = False
+        self.checkpoints_capped_seen = False
         # Set when the server missed its deadline or the restart limit; health
         # reports `ollama_server` until the app restarts the bot.
         self.failed = False
@@ -157,6 +165,8 @@ class PrivateOllama:
             line = raw.decode(errors="replace").rstrip()
             if CACHE_OFF_LINE in line:
                 self.cache_off_seen = True
+            if CHECKPOINTS_LINE in line:
+                self.checkpoints_capped_seen = True
             if ADDRESS_IN_USE in line:
                 self._address_in_use = True
             logger.debug(f"ollama | {line}")
@@ -170,6 +180,13 @@ class PrivateOllama:
             logger.error(
                 f"The Ollama runner never printed '{CACHE_OFF_LINE}': LLAMA_ARG_CACHE_RAM may no "
                 "longer reach it, so memory can grow every turn (spec 0001, AC-7)"
+            )
+        if self.checkpoints_capped_seen:
+            logger.info("Ollama runner context checkpoints are capped")
+        else:
+            logger.error(
+                f"The Ollama runner never printed '{CHECKPOINTS_LINE}': LLAMA_ARG_CTX_CHECKPOINTS "
+                "may no longer reach it, so memory can grow every turn (spec 0001, AC-7)"
             )
 
     async def _terminate(self) -> None:
