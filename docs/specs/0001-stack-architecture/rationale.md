@@ -276,7 +276,7 @@ The cascade's slow parts were Kokoro (CPU, nothing plays until a chunk is done) 
 
 - Pipecat 1.17 builds `TurnAnalyzerUserTurnStopStrategy(LocalSmartTurnAnalyzerV3())` when the bot gives no stop strategy, and `SmartTurnParams.stop_secs` defaults to `STOP_SECS = 3` (`pipecat/audio/turn/smart_turn/base_smart_turn.py`). When Smart Turn judges the audio unfinished, the turn ends only after 3000 ms of silence.
 - Reproduced at `LOG_LEVEL=DEBUG` with Kokoro sentences that end in a filler ("I think that, um,", "My favorite food is, uh..."): the log shows `EndOfTurnState.INCOMPLETE`, then `End of Turn complete due to stop_secs. Silence in ms: 3000.0`. Those turns took 3.64, 3.66, 3.75 and 4.02 s from the start of silence (the engineer's own was 3.74 s), with the reply 0.44 to 0.82 s after the turn end.
-- A held turn has a deterministic marker: at each pause Smart Turn pushes a `MetricsFrame` with `TurnMetricsData(is_complete=...)` through the user aggregator, and the silence wait pushes none, so a turn whose last prediction said unfinished ended on the wait. With Parakeet the gap shows it too (turn end about 2.9 s after the transcript), but not with Whisper: its transcripts are not finalized, so its finished turns end on the 2.5 s transcript timer and a gap rule would call them held (found by the cross check of this revision).
+- A held turn has a deterministic marker: at each pause Smart Turn pushes a `MetricsFrame` with `TurnMetricsData(is_complete=...)` through the user aggregator, and the silence wait pushes none, so a turn whose last prediction said unfinished ended on the wait. With Parakeet the gap shows it too (turn end about 2.9 s after the transcript), but not with Whisper: its transcripts are not finalized, so its finished turns end on the 2.5 s transcript timer and a gap rule would call them held (found by the cross check of this revision). Corrected in the Smart Turn wait revision: Whisper's transcripts are finalized and its finished turns end at about 1.1 s; the prediction rule never depended on this claim.
 - Smart Turn is not stable on borderline audio: the same Kokoro clip ("...and then,") was judged complete in one run and unfinished in the next.
 
 ### Options considered
@@ -321,6 +321,32 @@ The AC-7 run (11 minutes, 32 synthetic voice turns through the probe client, the
 ### Rationale
 
 The checkpoints are what keep the chat model fast on a long conversation, so they stay; only the newest one is used, so keeping 32 costs 1.6 GB for nothing. Four keeps the speed, flattens the runner, and leaves a margin for barge in. Like the prompt cache, the setting only works as an environment variable on the server, and the bot checks that the runner reports it.
+
+## Smart Turn wait revision (2026-12-03)
+
+### Context
+
+`/check verify` of the turn end revision measured your own voice in the app: three sessions, 19 turns, load average 2.8 to 3.7 at the start. The pipeline met the budget with room to spare: 12 finished turns, median 0.88 s and worst 1.06 s; the probe gave median 0.88 to 0.96 s and worst 1.17 to 1.19 s. But Smart Turn held 7 of the 19 turns, and the heard text shows that 6 of them were sentences you had finished: 6 of 18 finished sentences, past the 2 in 10 line the turn end revision set for coming back to the wait. Each of those took 3.7 to 3.9 s in all for an answer that was ready about 1 s after you stopped. The same run showed that the turn end revision was wrong about how Whisper ends a turn.
+
+### Evidence
+
+- Held turns of your voice (heard text, then the time from the start of your silence to the first audio): "Oh I'm good." 3.66 s; "I should run the end. Full stack." 3.76 s; "It's okay. I'm looking for Some new jobs" 3.76 s; "I found some o someone send send uh my May he resume it so? Waiting for the answer." 3.75 s; "I don't know why I think it's India. 10 more applications Uh for n so what? Until so now nothing So I don't know." 3.90 s; "No, I don't try it just yet." 3.67 s; and one open sentence, "I work in with uh software. development so", 3.78 s. With the wait taken out they took 0.78 to 1.03 s.
+- Smart Turn also judged two open sentences complete, so the tutor answered at once: "I'm looking for" and "The". The wait plays no part in those.
+- Smart Turn's wait is a silence count that starts at the VAD stop and starts over when the VAD reports speech again: `TurnAnalyzerUserTurnStopStrategy` passes the VAD speaking state to `append_audio`, which resets `_silence_ms` on speech (Pipecat 1.17). A pause in the middle of a sentence ends the turn only when it lasts the whole wait.
+- The user aggregator broadcasts each VAD event as two frames, one upstream and one downstream (`broadcast_frame`), so an observer that counts VAD events has to take one direction (found by the cross check of this revision).
+- How long your pauses inside a sentence are is not in the log: the timing line counts from the last VAD stop only. Several held lines join more than one segment ("It's okay. I'm looking for…", "…India. 10 more applications…"), so you did pause and go on, but not for how long.
+- Whisper: Pipecat 1.17's `SegmentedSTTService.push_frame` marks every segment's transcript final unless you spoke again before it arrived, and the MLX Whisper service is a segmented service. The probe showed `stt_final +1.11s` with the turn ending at the same moment, on the finished line. The prediction rule for the held tag stays right; only the reason given against a timing rule was wrong.
+
+### Options considered
+
+- **A. Keep 3.0 s and rely on feature 5's "still listening" cue**: the most patient; any pause under 3 s is safe. Con: about 1 in 3 of your finished sentences waits about 3.7 to 3.9 s, and a cue explains a wait without shortening it.
+- **B. 2.0 s, and log the pauses you resume after (chosen)**: misjudged sentences wait about 2.6 to 2.9 s, and a pause under 2 s is still allowed. Con: a pause of 2 s or more mid sentence now cuts you off, and how often your pauses get that long has not been measured; the log closes that gap in the next session, though only for pauses you resumed: a pause that ended the turn shows only in the heard text.
+- **C. 1.5 s**: misjudged sentences wait about 2.2 to 2.4 s. Con: a learner's search for a word often passes 1.5 s, so the tutor would answer half sentences more often, the very failure Smart Turn is in the stack to prevent.
+- **D. A newer Smart Turn model, or an end of turn check that also reads the transcript**: could cut both kinds of misjudgment. Con: no newer model ships with Pipecat 1.17, and Parakeet ends a segment with a period even mid sentence ("software. development so"), so punctuation alone is not a reliable signal; it is real design work, kept as a follow up.
+
+### Rationale
+
+The wait trades two failures: answering half a sentence (the wait too short) against making you wait for nothing (too long). Your own voice moved the evidence: at 3 s the second failure hit a third of your finished sentences, while nothing measured shows that your pauses need 3 s. 2.0 s takes a second off every misjudged turn and still covers a long pause, and logging the pauses you resume after turns the next voice session into the measurement that says whether 2.0 s is safe (raise it to 2.5 s if a pause comes within 0.5 s of the wait). The budget moves to 1.5 s and 2.0 s because the latency update said it would once the default engines reached it, and they did with about 0.6 s to spare. The fallback engines keep the earlier budget: Whisper alone takes about 1.1 s and Kokoro measured a worst of 2.45 s, and a fallback exists to keep the tutor working, not to be fast.
 
 ## References
 
