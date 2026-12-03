@@ -230,7 +230,7 @@ Same sentence ("Oh, you went to the park yesterday? That sounds lovely. What did
 | Voice | Whole reply synthesized | While the chat model generates | Plays before it finishes | Memory |
 |---|---|---|---|---|
 | Kokoro (`af_heart`, CPU) | 0.97 s | slower (0.65 to 0.68 s for 8 words, earlier revision) | no | part of the bot |
-| Phonon 31M (`default`, GPU) | 0.12 s | 0.28 s (worst 0.29 s) | yes, streamed PCM | runner 274 to 348 MB over 60 replies, no upward trend |
+| Phonon (`phonon:latest`, voice `default`, GPU) | 0.12 s | 0.28 s (worst 0.29 s) | yes, streamed PCM | runner 274 to 348 MB over 60 replies, no upward trend |
 
 Shorter inputs were faster still (5 and 6 words: 0.05 to 0.09 s for 2 s of audio). Five voices were saved as samples and the engineer picked Freya by ear.
 
@@ -264,7 +264,7 @@ Recasts, same system prompt for both models, 10 sentences spoken with the macOS 
 
 ### Rationale
 
-The cascade's slow parts were Kokoro (CPU, nothing plays until a chunk is done) and the chat model; Phonon removes the first at almost no memory cost and inside the process tree the bot already manages, so the change is small and the fallback is one variable. The end to end model looked like the live assistant the engineer asked for, but its speed came with worse corrections, which are the product. The spike also showed that the current chat model misses most recasts with today's prompt; that is a conversation design problem for feature 5, recorded there with the same 10 sentences as its check, and the end to end model gets a fair second look once that prompt exists. The 31M Phonon tag is pinned because `latest` could move to a noncommercial checkpoint.
+The cascade's slow parts were Kokoro (CPU, nothing plays until a chunk is done) and the chat model; Phonon removes the first at almost no memory cost and inside the process tree the bot already manages, so the change is small and the fallback is one variable. The end to end model looked like the live assistant the engineer asked for, but its speed came with worse corrections, which are the product. The spike also showed that the current chat model misses most recasts with today's prompt; that is a conversation design problem for feature 5, recorded there with the same 10 sentences as its check, and the end to end model gets a fair second look once that prompt exists. The voice comes from `phonon:latest` (the 31M English checkpoint plus Gradium's 40 voice pack, Apache 2.0 per its license layer); `phonon:31m-en` turned out to carry only the `default` voice, found during the build (2026-12-03), so setup checks the license after each pull instead of pinning that tag.
 
 ## References
 

@@ -26,7 +26,7 @@ _Steps derived from spec 0001 acceptance criteria and the latency update. `/chec
 - [ ] Feed the first clause aggregator "That costs 1,000 dollars, which is a lot." and "We meet at 10:30, right after lunch." → first chunks `That costs 1,000 dollars,` and `We meet at 10:30,`; "Nice work, really nice work, friend." → `Nice work, really nice work,` → value sourcing: speak early
 - [ ] Feed the aggregator "I really think that the weather today is perfect for a long walk." → first chunk `I really think that the weather` (6 words), then the rest as one sentence → value sourcing: speak early (cap)
 - [ ] Send the TTS "That is **great** news." → the voice service receives `That is great news.`, with Phonon and with `TTS_ENGINE=kokoro` → value sourcing: speak (markdown filter)
-- [ ] While the app runs, `curl -s http://127.0.0.1:<private port>/api/ps` → both `qwen3.5:4b-q4_K_M` and `phonon:31m-en` are loaded → value sourcing: private Ollama (two models)
+- [ ] While the app runs, `curl -s http://127.0.0.1:<private port>/api/ps` → both `qwen3.5:4b-q4_K_M` and `phonon:latest` are loaded → value sourcing: private Ollama (two models)
 - [ ] Start the bot with `TTS_MODEL=phonon:does-not-exist` → `/health` answers `missing` with `tts_model` and `ollama pull phonon:does-not-exist`, and the window names the speech model → AC-3
 - [ ] `TTS_ENGINE=kokoro scripts/probe/run` → 3 turns, Kokoro speaks, no ERROR lines → TTS fallback (value sourcing: speak)
 - [ ] Speak over the tutor while Phonon is talking → its audio stops within a moment and the log shows no stream error → barge in with the Phonon service
@@ -35,6 +35,7 @@ _Steps derived from spec 0001 acceptance criteria and the latency update. `/chec
 - [ ] Kill the Phonon runner (`pgrep -P <ollama serve pid>`, the `runner --model phonon` one) while the tutor talks → that chunk is lost, the log shows the speech error and a restart, health goes `loading` then `ready`, and the next reply speaks → model error watch
 - [ ] Start the bot against an Ollama without speech support, or with `TTS_VOICE=NoSuchVoice` → `/health` answers `missing` with `tts_speech` and the fix naming `brew upgrade ollama` and `tts_engine = "kokoro"` → value sourcing: health (`tts_speech`)
 - [ ] Start the bot with both `LLM_MODEL` and `TTS_MODEL` set to tags that are not pulled → `fix` holds both `ollama pull` commands joined with `&&`, and the window shows one line for each → value sourcing: health (several missing)
+- [ ] `TTS_MODEL=phonon:40m-en scripts/setup` (a noncommercial checkpoint) → setup stops after the pull, naming the license, and leaves `config.toml` untouched → value sourcing: speak (license check)
 - [ ] Start the bot with `TTS_ENGINE=nope` → it exits at start with a message naming `phonon` and `kokoro` → config validation
 - [ ] Run `scripts/setup`, then open the app from Finder → the bot log shows the engines, models, and voice from `config.toml` (`tts_engine`, `tts_model`, `tts_voice`, `stt_engine`) → value sourcing: spawn bot
 - [ ] After Cmd+Q, `pgrep -f "ollama runner"` and `pgrep -f llama-server` show nothing the app started (your own Ollama's runners, if any, stay) → AC-2 with two runners

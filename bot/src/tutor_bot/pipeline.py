@@ -1,6 +1,8 @@
 """One conversation: the SmallWebRTC connection in, the Pipecat pipeline, audio out.
 
-    mic -> Silero VAD + Smart Turn v3 -> Parakeet -> private Ollama chat -> markdown filter + Kokoro -> speaker
+    mic -> Silero VAD + Smart Turn v3 -> Parakeet -> private Ollama chat -> markdown filter + Phonon -> speaker
+
+Phonon runs on the same private Ollama; Kokoro replaces it with `TTS_ENGINE=kokoro`.
 
 Barge in is Pipecat's default: speaking while the tutor talks stops it.
 """
@@ -44,7 +46,12 @@ from pipecat.transports.smallwebrtc.transport import SmallWebRTCTransport
 from pipecat.workers.runner import WorkerRunner
 
 from .config import SYSTEM_PROMPT, Config
-from .speech import WHISPER_P99_SECS, EarlyKokoroTTSService, ParakeetSTTService
+from .speech import (
+    WHISPER_P99_SECS,
+    EarlyKokoroTTSService,
+    ParakeetSTTService,
+    PhononTTSService,
+)
 
 # Read aloud by the echo test: long enough to cover about 30 seconds of speech.
 ECHO_TEST_TEXT = (
@@ -132,17 +139,25 @@ class EchoWatch(FrameProcessor):
         await self.push_frame(frame, direction)
 
 
-class LLMErrorWatch(BaseObserver):
-    """Calls on_error when the chat service reports an error, so a dead Ollama restarts."""
+class ModelErrorWatch(BaseObserver):
+    """Calls on_error when the chat or the Phonon service reports an error.
 
-    def __init__(self, llm, on_error: Callable[[], Awaitable[None]]):
+    Both run on the private Ollama, so a failure may mean the server or a
+    runner died: the callback restarts it and marks the models cold.
+    """
+
+    def __init__(self, services: dict, on_error: Callable[[], Awaitable[None]]):
+        """services maps each watched service to its name in the log."""
         super().__init__()
-        self._llm = llm
+        self._services = services
         self._on_error = on_error
 
     async def on_push_frame(self, data: FramePushed):
-        if data.first_push and data.source is self._llm and isinstance(data.frame, ErrorFrame):
-            logger.warning(f"Chat request failed: {data.frame.error}")
+        if not data.first_push or not isinstance(data.frame, ErrorFrame):
+            return
+        name = self._services.get(data.source)
+        if name is not None:
+            logger.warning(f"{name} request failed: {data.frame.error}")
             asyncio.create_task(self._on_error())
 
 
@@ -185,7 +200,7 @@ async def run_session(
     connection: SmallWebRTCConnection,
     config: Config,
     ollama_url: str,
-    on_llm_error: Callable[[], Awaitable[None]],
+    on_model_error: Callable[[], Awaitable[None]],
 ) -> None:
     transport = SmallWebRTCTransport(
         webrtc_connection=connection,
@@ -209,8 +224,13 @@ async def run_session(
             extra={"reasoning_effort": "none"},
         ),
     )
-    # Speaks the first clause of each reply early (spec 0001, speaking early).
-    tts = EarlyKokoroTTSService(settings=EarlyKokoroTTSService.Settings(voice=config.tts_voice))
+    # Both voices speak the first clause of each reply early (spec 0001, speaking early).
+    if config.tts_engine == "phonon":
+        tts = PhononTTSService(base_url=ollama_url, model=config.tts_model, voice=config.tts_voice)
+        watched = {llm: "Chat", tts: "Speech"}
+    else:
+        tts = EarlyKokoroTTSService(settings=EarlyKokoroTTSService.Settings(voice=config.tts_voice))
+        watched = {llm: "Chat"}
 
     vad = SileroVADAnalyzer(
         params=VADParams(
@@ -255,7 +275,7 @@ async def run_session(
     worker = PipelineWorker(
         pipeline,
         params=PipelineParams(enable_metrics=True),
-        observers=[latency, TurnTimer(), LLMErrorWatch(llm, on_llm_error)],
+        observers=[latency, TurnTimer(), ModelErrorWatch(watched, on_model_error)],
     )
 
     @worker.rtvi.event_handler("on_client_ready")

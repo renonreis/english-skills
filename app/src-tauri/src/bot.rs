@@ -27,7 +27,12 @@ struct SetupConfig {
     repo: PathBuf,
     python: PathBuf,
     ollama: Option<PathBuf>,
+    // Optional, so a config.toml from an older setup still loads.
     llm_model: Option<String>,
+    stt_engine: Option<String>,
+    tts_engine: Option<String>,
+    tts_model: Option<String>,
+    tts_voice: Option<String>,
 }
 
 /// What the window needs to reach the bot, or why it cannot.
@@ -129,8 +134,18 @@ impl Bot {
             .stderr(err)
             // Its own process group, so quitting kills the bot and anything it started.
             .process_group(0);
-        if let Some(model) = setup.llm_model {
-            cmd.env("LLM_MODEL", model);
+        // The engines and models setup downloaded; an app opened from Finder
+        // inherits none of your terminal's variables (spec 0001, value sourcing).
+        for (var, value) in [
+            ("LLM_MODEL", setup.llm_model),
+            ("STT_ENGINE", setup.stt_engine),
+            ("TTS_ENGINE", setup.tts_engine),
+            ("TTS_MODEL", setup.tts_model),
+            ("TTS_VOICE", setup.tts_voice),
+        ] {
+            if let Some(value) = value.filter(|v| !v.is_empty()) {
+                cmd.env(var, value);
+            }
         }
         // The bot runs its own private Ollama server from this binary (spec 0001).
         if let Some(ollama) = setup.ollama.filter(|p| !p.as_os_str().is_empty()) {

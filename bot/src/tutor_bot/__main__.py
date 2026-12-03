@@ -41,6 +41,10 @@ async def serve() -> None:
     )
     if config.parent_pid:
         asyncio.create_task(watch_parent(config.parent_pid, server))
+    logger.info(
+        f"Models: speech to text {config.stt_engine}, chat {config.llm_model}, "
+        f"voice {' '.join(filter(None, [config.tts_engine, config.tts_model]))} ({config.tts_voice})"
+    )
     logger.info(f"Bot listening on 127.0.0.1:{config.port}")
     await server.serve()
 

@@ -34,6 +34,16 @@ type Phase =
 
 type Speaker = "idle" | "you" | "tutor";
 
+// One line per item /health reports missing (spec 0001, value sourcing: health).
+const MISSING_TEXT: Record<string, string> = {
+  ollama: "Ollama is not installed.",
+  ollama_server: "The tutor's Ollama server did not start.",
+  stt_model: "The speech recognition model is not downloaded.",
+  model: "The chat model is not installed.",
+  tts_model: "The tutor's voice model is not downloaded.",
+  tts_speech: "This Ollama cannot speak with the tutor's voice.",
+};
+
 export default function App() {
   const [info, setInfo] = useState<BotInfo | null>(null);
   const [phase, setPhase] = useState<Phase>({ kind: "starting" });
@@ -187,21 +197,17 @@ function Status({ phase, speaker, logPath }: { phase: Phase; speaker: Speaker; l
   switch (phase.kind) {
     case "starting":
       return <p className="status">Starting the tutor…</p>;
-    case "missing":
+    case "missing": {
+      // These do not recover by themselves: they need the app opened again.
+      const terminal = phase.health.missing.some((m) => m === "ollama_server" || m === "tts_speech");
       return (
         <div className="status warn">
-          <p>
-            {phase.health.missing.includes("ollama")
-              ? "Ollama is not installed."
-              : phase.health.missing.includes("ollama_server")
-                ? "The tutor's Ollama server did not start."
-                : phase.health.missing.includes("stt_model")
-                  ? "The speech recognition model is not downloaded."
-                  : "The chat model is not installed."}
-          </p>
-          {phase.health.missing.includes("ollama_server") ? (
+          {phase.health.missing.map((m) => (
+            <p key={m}>{MISSING_TEXT[m] ?? `Missing: ${m}.`}</p>
+          ))}
+          {terminal ? (
             <p>
-              Details are in the bot log ({phase.health.fix}). Quit and open the app again to retry.
+              Fix: {phase.health.fix}. Then quit and open the app again.
             </p>
           ) : (
             <p>
@@ -210,6 +216,7 @@ function Status({ phase, speaker, logPath }: { phase: Phase; speaker: Speaker; l
           )}
         </div>
       );
+    }
     case "failed":
       return (
         <div className="status error">

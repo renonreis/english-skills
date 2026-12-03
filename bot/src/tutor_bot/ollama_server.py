@@ -24,7 +24,8 @@ from loguru import logger
 SERVER_ENV = {
     # llama.cpp's RAM prompt cache keeps about 60 MB per turn, up to 8 GB.
     "LLAMA_ARG_CACHE_RAM": "0",
-    "OLLAMA_MAX_LOADED_MODELS": "1",
+    # The chat model and Phonon stay loaded together (spec 0001, speech model spike).
+    "OLLAMA_MAX_LOADED_MODELS": "2",
     # Offline: no calls to ollama.com.
     "OLLAMA_NO_CLOUD": "1",
     # The model never unloads mid conversation; the server dies with the app anyway.

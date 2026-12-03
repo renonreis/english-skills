@@ -85,12 +85,14 @@ def create_app(config: Config) -> FastAPI:
             raise HTTPException(status_code=409, detail="a session is already live")
 
         async def start(connection):
-            async def on_llm_error():
-                # The server or its runner may have died: restart it and warm again.
-                state.warmed_model = None
+            async def on_model_error():
+                # The server or a runner may have died: restart it and warm the models again
+                # now, so the next Start does not find the bot still loading.
+                state.warmed.clear()
                 await ollama.ensure_running()
+                await readiness.health(config, ollama, state)
 
-            task = asyncio.create_task(run_session(connection, config, ollama.base_url, on_llm_error))
+            task = asyncio.create_task(run_session(connection, config, ollama.base_url, on_model_error))
             sessions.add(task)
             task.add_done_callback(sessions.discard)
 

@@ -2,9 +2,12 @@
 
 - ParakeetSTTService: Parakeet TDT on the GPU through parakeet-mlx. Pipecat's
   own Parakeet service calls NVIDIA's hosted API, so this one is local.
-- FirstClauseAggregator and EarlyKokoroTTSService: the tutor starts speaking
+- FirstClauseAggregator and EarlyFirstChunkMixin: the tutor starts speaking
   at the first clause break of each reply, or after 6 words, instead of the
   first full stop; markdown never reaches the voice.
+- PhononTTSService: Phonon on the bot's private Ollama, streamed as it is
+  generated (spec 0001, speech model spike). EarlyKokoroTTSService is the
+  fallback (`TTS_ENGINE=kokoro`).
 """
 
 import asyncio
@@ -12,13 +15,20 @@ from collections.abc import AsyncGenerator, AsyncIterator, Callable
 from concurrent.futures import ThreadPoolExecutor
 from functools import cache
 
+import httpx
 import mlx.core as mx
 import numpy as np
 from loguru import logger
-from pipecat.frames.frames import Frame, LLMFullResponseStartFrame, TranscriptionFrame
+from pipecat.frames.frames import (
+    ErrorFrame,
+    Frame,
+    LLMFullResponseStartFrame,
+    TranscriptionFrame,
+)
 from pipecat.services.kokoro.tts import KokoroTTSService
-from pipecat.services.settings import STTSettings
+from pipecat.services.settings import STTSettings, TTSSettings
 from pipecat.services.stt_service import SegmentedSTTService
+from pipecat.services.tts_service import TTSService
 from pipecat.transcriptions.language import Language
 from pipecat.utils.text.base_text_aggregator import Aggregation, TextType
 from pipecat.utils.text.simple_text_aggregator import (
@@ -49,6 +59,12 @@ FIRST_CHUNK_MIN_CHARS = 12
 # With no clause break, the first chunk ends after this many words: Kokoro
 # synthesizes a whole chunk before it plays any of it, about 65 ms per word.
 FIRST_CHUNK_MAX_WORDS = 6
+
+# Phonon streams 16 bit mono PCM at 24 kHz, the pipeline's output rate.
+PHONON_SAMPLE_RATE = 24000
+# Connecting to the private server on loopback is instant; synthesis of a
+# sentence takes well under a second, so 30 s only catches a hung runner.
+PHONON_TIMEOUT = httpx.Timeout(30.0, connect=2.0)
 
 
 # MLX streams belong to the thread that created them: a model loaded on one
@@ -201,16 +217,17 @@ class FirstClauseAggregator(SimpleTextAggregator):
         self._first_chunk = True
 
 
-class EarlyKokoroTTSService(KokoroTTSService):
-    """Kokoro with the first clause aggregator and the markdown filter installed.
+class EarlyFirstChunkMixin:
+    """Installs the first clause aggregator and the markdown filter on a TTS service.
 
-    Pipecat 1.17 has no parameter for a custom aggregator, so this replaces the
-    private `_text_aggregator` after `__init__`. Check this class on every
-    Pipecat upgrade (the version is pinned in the lockfile).
+    List it before the Pipecat TTS class, so its `_handle_llm_response_start`
+    runs first. Pipecat 1.17 has no parameter for a custom aggregator, so this
+    replaces the private `_text_aggregator` after `__init__`. Check this class
+    on every Pipecat upgrade (the version is pinned in the lockfile).
     """
 
     def __init__(self, **kwargs):
-        # The model sometimes writes markdown ("**word**"); Kokoro would read the symbols.
+        # The model sometimes writes markdown ("**word**"); the voice would read the symbols.
         # (Pipecat 1.14 replaced MarkdownTextFilter with this transform.)
         super().__init__(text_transforms=[("*", strip_markdown)], **kwargs)
         self._first_clause = FirstClauseAggregator(
@@ -222,3 +239,74 @@ class EarlyKokoroTTSService(KokoroTTSService):
     async def _handle_llm_response_start(self, frame: LLMFullResponseStartFrame):
         self._first_clause.start_reply()
         await super()._handle_llm_response_start(frame)
+
+
+class EarlyKokoroTTSService(EarlyFirstChunkMixin, KokoroTTSService):
+    """Kokoro, the fallback voice (`TTS_ENGINE=kokoro`), with the speaking early rule."""
+
+
+class PhononTTSService(EarlyFirstChunkMixin, TTSService):
+    """Phonon on the private Ollama, played while it is generated (spec 0001).
+
+    Each aggregated chunk goes to Ollama's `/v1/audio/speech` as one streamed
+    request. Pipecat's OpenAITTSService is not used: its voice check sits
+    inside `run_tts` and accepts only OpenAI's voice names.
+    """
+
+    def __init__(self, *, base_url: str, model: str, voice: str, **kwargs):
+        """base_url is the private Ollama's OpenAI compatible root (`.../v1`)."""
+        super().__init__(
+            push_start_frame=True,
+            push_stop_frames=True,
+            sample_rate=PHONON_SAMPLE_RATE,
+            settings=TTSSettings(model=model, voice=voice, language=None),
+            **kwargs,
+        )
+        self._url = f"{base_url}/audio/speech"
+        self._client = httpx.AsyncClient(timeout=PHONON_TIMEOUT)
+
+    def can_generate_metrics(self) -> bool:
+        return True
+
+    async def run_tts(self, text: str, context_id: str) -> AsyncGenerator[Frame, None]:
+        body = {
+            "model": self._settings.model,
+            "input": text,
+            "voice": self._settings.voice,
+            "response_format": "pcm",
+        }
+        played = False
+        try:
+            await self.start_tts_usage_metrics(text)
+            # A keep alive connection may be dead after the server restarted:
+            # one retry, and only before any audio has played.
+            for attempt in (1, 2):
+                try:
+                    async with self._client.stream("POST", self._url, json=body) as r:
+                        if r.status_code != 200:
+                            detail = (await r.aread()).decode(errors="replace")[:200]
+                            error = f"Phonon answered {r.status_code}: {detail}"
+                            logger.error(error)
+                            yield ErrorFrame(error=error)
+                            return
+                        async for frame in self._stream_audio_frames_from_iterator(
+                            r.aiter_bytes(), in_sample_rate=PHONON_SAMPLE_RATE, context_id=context_id
+                        ):
+                            played = True
+                            await self.stop_ttfb_metrics()
+                            yield frame
+                    return
+                except httpx.TransportError as e:
+                    if attempt == 1 and not played:
+                        logger.warning(f"Phonon request failed ({e!r}); retrying once")
+                        continue
+                    error = f"Phonon request failed: {e!r}"
+                    logger.error(error)
+                    yield ErrorFrame(error=error)
+                    return
+        finally:
+            await self.stop_ttfb_metrics()
+
+    async def cleanup(self):
+        await super().cleanup()
+        await self._client.aclose()
