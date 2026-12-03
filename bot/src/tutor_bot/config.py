@@ -22,6 +22,13 @@ TTS_DEFAULTS: dict[str, tuple[str | None, str]] = {
     "kokoro": (None, "af_heart"),
 }
 
+# How long Smart Turn waits in silence after a sentence it judges unfinished
+# (spec 0001, turn end revision). Pipecat's own default is 3 s; it is set here so
+# an upgrade cannot change it unnoticed. Past 5 s the user aggregator ends the
+# turn anyway (its user_turn_stop_timeout), so the range stops below that.
+SMART_TURN_STOP_SECS = 3.0
+SMART_TURN_STOP_RANGE = (0.5, 4.0)
+
 SYSTEM_PROMPT = (
     "You are Sam, a friendly English conversation partner for a Brazilian adult "
     "who is practicing spoken English. Keep every reply short: one to three "
@@ -54,6 +61,7 @@ class Config:
     vad_start_secs: float
     vad_stop_secs: float
     vad_min_volume: float
+    smart_turn_stop_secs: float
     parent_pid: int | None
 
     @property
@@ -79,6 +87,12 @@ def load() -> Config:
     if tts_engine not in TTS_ENGINES:
         raise SystemExit(f"TTS_ENGINE must be one of {', '.join(TTS_ENGINES)}, not {tts_engine!r}.")
     default_tts_model, default_tts_voice = TTS_DEFAULTS[tts_engine]
+    smart_turn_stop_secs = _float("SMART_TURN_STOP_SECS", SMART_TURN_STOP_SECS)
+    low, high = SMART_TURN_STOP_RANGE
+    if not low <= smart_turn_stop_secs <= high:
+        raise SystemExit(
+            f"SMART_TURN_STOP_SECS must be between {low} and {high} seconds, not {smart_turn_stop_secs}."
+        )
     return Config(
         port=int(os.getenv("BOT_PORT", "7860")),
         token=token,
@@ -95,5 +109,6 @@ def load() -> Config:
         vad_start_secs=_float("VAD_START_SECS", 0.2),
         vad_stop_secs=_float("VAD_STOP_SECS", 0.2),
         vad_min_volume=_float("VAD_MIN_VOLUME", 0.6),
+        smart_turn_stop_secs=smart_turn_stop_secs,
         parent_pid=int(parent) if parent else None,
     )

@@ -8,10 +8,13 @@ Barge in is Pipecat's default: speaking while the tutor talks stops it.
 """
 
 import asyncio
+import os
 import time
 from collections.abc import Awaitable, Callable
 
 from loguru import logger
+from pipecat.audio.turn.smart_turn.base_smart_turn import SmartTurnParams
+from pipecat.audio.turn.smart_turn.local_smart_turn_v3 import LocalSmartTurnAnalyzerV3
 from pipecat.audio.vad.silero import SileroVADAnalyzer
 from pipecat.audio.vad.vad_analyzer import VADParams
 from pipecat.frames.frames import (
@@ -21,6 +24,7 @@ from pipecat.frames.frames import (
     Frame,
     LLMRunFrame,
     LLMTextFrame,
+    MetricsFrame,
     TranscriptionFrame,
     TTSAudioRawFrame,
     TTSSpeakFrame,
@@ -28,6 +32,7 @@ from pipecat.frames.frames import (
     VADUserStartedSpeakingFrame,
     VADUserStoppedSpeakingFrame,
 )
+from pipecat.metrics.metrics import TurnMetricsData
 from pipecat.observers.base_observer import BaseObserver, FramePushed
 from pipecat.observers.user_bot_latency_observer import UserBotLatencyObserver
 from pipecat.pipeline.pipeline import Pipeline
@@ -43,6 +48,8 @@ from pipecat.services.whisper.stt import WhisperSTTServiceMLX
 from pipecat.transports.base_transport import TransportParams
 from pipecat.transports.smallwebrtc.connection import SmallWebRTCConnection
 from pipecat.transports.smallwebrtc.transport import SmallWebRTCTransport
+from pipecat.turns.user_stop import TurnAnalyzerUserTurnStopStrategy
+from pipecat.turns.user_turn_strategies import UserTurnStrategies
 from pipecat.workers.runner import WorkerRunner
 
 from .config import SYSTEM_PROMPT, Config
@@ -161,32 +168,51 @@ class ModelErrorWatch(BaseObserver):
             asyncio.create_task(self._on_error())
 
 
+def user_turn_strategies(config: Config) -> UserTurnStrategies:
+    """Smart Turn v3 as the only stop strategy, with its wait set explicitly.
+
+    The start strategies stay Pipecat's default (spec 0001, turn end revision).
+    """
+    analyzer = LocalSmartTurnAnalyzerV3(params=SmartTurnParams(stop_secs=config.smart_turn_stop_secs))
+    return UserTurnStrategies(stop=[TurnAnalyzerUserTurnStopStrategy(turn_analyzer=analyzer)])
+
+
 class TurnTimer(BaseObserver):
     """Logs when each stage of a turn finished, counted from the end of speech.
 
     The zero point is the last VAD stop before the turn ended, so the numbers
     add up to the latency budget in spec 0001 (minus the VAD stop silence).
-    The line ends with what the recognizer heard, so you can check that it
-    keeps your mistakes, and see why a turn ended late.
+    The line ends with what the recognizer heard since the previous line, so
+    you can check that it keeps your mistakes, and see why a turn ended late.
+
+    A turn is held when Smart Turn's last prediction after that VAD stop said
+    the sentence was unfinished: it then ended on Smart Turn's silence wait,
+    which pushes no prediction. Its line starts `Turn timing (held):`.
     """
 
     def __init__(self):
         super().__init__()
         self._turn: dict[str, float] | None = None
+        self._complete: bool | None = None  # Smart Turn's last prediction
         self._heard: list[str] = []
 
     async def on_push_frame(self, data: FramePushed):
         if not data.first_push:
             return
         frame, now = data.frame, time.monotonic()
-        if isinstance(frame, TranscriptionFrame) and frame.text.strip():
+        spoken = isinstance(frame, TranscriptionFrame) and bool(frame.text.strip())
+        if spoken:
             # Every segment counts: a pause can split one turn into several.
             self._heard.append(frame.text.strip())
         if isinstance(frame, VADUserStoppedSpeakingFrame):
-            self._turn = {"t0": now}
+            self._turn, self._complete = {"t0": now}, None
         elif self._turn is None:
             return
-        elif isinstance(frame, TranscriptionFrame):
+        elif isinstance(frame, MetricsFrame):
+            for item in frame.data:
+                if isinstance(item, TurnMetricsData):
+                    self._complete = item.is_complete
+        elif spoken:
             self._turn.setdefault("stt_final" if frame.finalized else "stt", now)
         elif isinstance(frame, UserStoppedSpeakingFrame):
             self._turn.setdefault("turn_end", now)
@@ -200,7 +226,8 @@ class TurnTimer(BaseObserver):
             t0 = turn.pop("t0")
             stages = ", ".join(f"{k} +{v - t0:.2f}s" for k, v in sorted(turn.items(), key=lambda kv: kv[1]))
             heard, self._heard = " ".join(self._heard), []
-            logger.info(f'Turn timing: {stages}; heard: "{heard}"')
+            label = "Turn timing (held):" if self._complete is False else "Turn timing:"
+            logger.info(f'{label} {stages}; heard: "{heard}"')
 
 
 async def run_session(
@@ -249,7 +276,10 @@ async def run_session(
     )
     context = LLMContext()
     user_agg, assistant_agg = LLMContextAggregatorPair(
-        context, user_params=LLMUserAggregatorParams(vad_analyzer=vad)
+        context,
+        user_params=LLMUserAggregatorParams(
+            vad_analyzer=vad, user_turn_strategies=user_turn_strategies(config)
+        ),
     )
 
     worker: PipelineWorker | None = None
@@ -287,6 +317,8 @@ async def run_session(
 
     @worker.rtvi.event_handler("on_client_ready")
     async def on_client_ready(_rtvi):
+        # The probe summary reads the quiet Mac rule from this line (spec 0001).
+        logger.info(f"Session started (load average {os.getloadavg()[0]:.1f})")
         context.add_message({"role": "user", "content": "Greet me in one short sentence and ask how my day is going."})
         await worker.queue_frames([LLMRunFrame()])
 
