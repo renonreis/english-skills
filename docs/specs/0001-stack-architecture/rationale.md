@@ -164,6 +164,59 @@ Qwen 3.5 is a hybrid model (part of its layers keep a running state instead of a
 
 Both problems were measured before choosing. Turn latency depends on the length of the first chunk, not on anything slowing Kokoro, so a hard cap is the only lever that bounds it whatever the model writes. Memory growth comes from the runner's prompt cache, so the fix belongs where that cache lives: the GGUF runner can turn it off, the MLX runner cannot. Turning it off costs nothing measurable per turn (first text stays near 0.5 s through turn 20), because within one conversation the server still reuses its current context. The 0.13 s the GGUF build costs is paid out of what the cap saves. Owning the Ollama server is what makes the cache setting reliable; it also removes a manual step from using the app.
 
+## Budget revision (2026-12-02)
+
+### Context
+
+With the memory fix built (GGUF model on the private Ollama, 8 word first chunk), the probe still missed the 1.5 s target, and the numbers swung widely with what else ran on the Mac. The spec's follow up said to measure the MTP build before changing anything else.
+
+### Evidence: the probe with the fix built
+
+| Run | Median | Worst | Machine |
+|---|---|---|---|
+| GGUF, 8 word cap, 3 sessions | 1.7 s (plus 0.2 s VAD: about 1.9 s) | 2.45 s | quiet |
+| GGUF, single runs | 1.99 s and 4.27 s | 2.01 s and 4.69 s | the second under load |
+| MTP build, single runs | 2.30 s and 2.41 s | 2.43 s and 3.02 s | moderate load |
+
+Inside the bot, Kokoro took 0.77 to 0.90 s for an 8 word chunk (0.51 s alone). Alone, Kokoro was 0.51 s; while any chat model generated on the GPU it was 0.65 s (GGUF) or 0.68 s (MLX).
+
+### Evidence: the MTP build is not faster
+
+20 turn session on the main Ollama, two runs each, same machine state:
+
+| Build | First text, turns 1 to 5 | Turns 16 to 20 | Stream speed |
+|---|---|---|---|
+| `qwen3.5:4b-q4_K_M` | 0.53 to 0.84 s | 0.75 to 0.79 s | 13 chunks/s |
+| `qwen3.5:4b-mtp-q4_K_M` | 0.71 to 0.75 s | 0.77 to 0.78 s | 11 to 12 chunks/s |
+
+### Evidence: Kokoro threads do not help under load
+
+Measured with the machine busy (load average 16 on 10 cores, swap nearly full), median of 6:
+
+| Kokoro session | Alone, 5 words | Alone, 8 words | Chat generating, 5 words | Chat generating, 8 words |
+|---|---|---|---|---|
+| Default (all cores) | 0.72 s | 0.82 s | 2.71 s | 3.87 s |
+| 4 threads | 0.77 s | 0.89 s | 2.50 s | 5.66 s |
+| 4 threads, no spinning | 0.74 s | 0.86 s | 2.01 s | 2.26 s |
+| 2 threads | 1.01 s | 1.16 s | 2.52 s | 2.79 s |
+
+No setting helps both alone and under load; the load itself dominates.
+
+### Options considered
+
+- **Revise the budget to 2.0 s median and 2.5 s ceiling, measured on a quiet Mac (chosen)**: matches what this stack does today and still feels like a conversation for a learner. Con: gives up the 1.5 s goal for Release 1.
+- **Keep 1.5 s and 2.0 s**: the feature cannot be done until a bigger change lands (streaming TTS or a smaller model). Con: blocks verification on unmeasured work.
+- **Keep 1.5 s, measured only on a quiet Mac**: still about 0.4 s short today.
+- **First chunk cap 6 words (chosen)**: about 0.2 s less on long openings. Con: more mid phrase cuts. 5 words saves a little more but breaks most openings; 8 keeps prosody but costs the 0.2 s.
+- **MTP build**: measured, no faster.
+- **Kokoro thread settings**: measured, no consistent gain.
+- **Smaller chat model (`qwen3.5:2b-q4_K_M`, 1.9 GB)**: likely faster and lighter on the GPU, but may recast mistakes less well; not measured, recorded as a follow-up.
+- **Streaming TTS**: the only lever that removes synthesis from the critical path; a bigger change with new dependencies and its own memory cost; recorded as a spike.
+
+### Rationale
+
+Every remaining second is in stages that share the Mac's CPU and GPU with the rest of the system: Kokoro on the CPU, the chat model on the GPU, and whatever you have open. The cheap levers are measured and spent (MTP, threads) or taken (the cap down to 6). Reaching 1.5 s needs a different TTS design, which deserves its own measured spike rather than another tweak. Measuring on a quiet Mac, defined by a load average anyone can read, keeps the check repeatable.
+
 ## References
 
 **Project sources**:
