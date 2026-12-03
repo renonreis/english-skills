@@ -348,6 +348,29 @@ The checkpoints are what keep the chat model fast on a long conversation, so the
 
 The wait trades two failures: answering half a sentence (the wait too short) against making you wait for nothing (too long). Your own voice moved the evidence: at 3 s the second failure hit a third of your finished sentences, while nothing measured shows that your pauses need 3 s. 2.0 s takes a second off every misjudged turn and still covers a long pause, and logging the pauses you resume after turns the next voice session into the measurement that says whether 2.0 s is safe (raise it to 2.5 s if a pause comes within 0.5 s of the wait). The budget moves to 1.5 s and 2.0 s because the latency update said it would once the default engines reached it, and they did with about 0.6 s to spare. The fallback engines keep the earlier budget: Whisper alone takes about 1.1 s and Kokoro measured a worst of 2.45 s, and a fallback exists to keep the tutor working, not to be fast.
 
+## Smart Turn wait raise (2026-12-03)
+
+### Context
+
+`/check verify` of the Smart Turn wait revision ran the 2.0 s wait with your voice: one session, 6 turns (5 finished, 1 held), load average 2.7 at the start. The budget held with room to spare: median 0.90 s, worst 0.94 s, and the held turn 0.99 s with the wait taken out (2.81 s in all). But the new `longest pause` field caught what the revision was built to catch: in "we were watching a presentation about um … Uh checking", you stopped 1.91 s to find a word and spoke again 0.09 s before the wait would have ended the turn. The Smart Turn wait revision wrote the rule for this: a pause within 0.5 s of the wait raises it to 2.5 s.
+
+### Evidence
+
+- The line: `Turn timing (held): stt_final +0.16s, turn_end +1.98s, …, bot_speaking +2.61s; longest pause 1.91s (1 resumed)`. With the default VAD settings the logged pause equals your real silence. Another turn resumed after 0.36 s.
+- "Now is a presentation. about how a security": Smart Turn judged it complete at once (`turn_end +0.15s`) and the tutor answered; you confirmed it cut you off. The wait plays no part there; it is the open sentence case (Follow-up).
+- Parakeet heard "hacking" as "checking", "marketing people" as "Martin people", and "bug hunting" as "buggy hunting" (you confirmed the words).
+- About 10 sentences gave 6 turns: a sentence you add after a turn ends, before the tutor speaks, joins the next line's heard text, so 10 finished turns asked for about 15 sentences.
+
+### Options considered
+
+- **A. 2.5 s (chosen)**: the step the Smart Turn wait revision committed to. A misjudged finished sentence waits about 3.1 to 3.4 s; a pause up to 2.5 s is safe. Con: half a second more on every misjudged turn, and one near miss is thin evidence.
+- **B. Keep 2.0 s and rely on feature 5's "still listening" cue**: finished sentences stay quick. Con: a cue does not stop a cut, and your word searches already reach 2 s.
+- **C. 3.0 s, Pipecat's default**: the safest against cuts. Con: the cost that started the Smart Turn wait revision (6 of 18 finished sentences held, each waiting 3.7 to 3.9 s).
+
+### Rationale
+
+Being cut off while you look for a word is the failure Smart Turn is in the stack to prevent, and one session already showed a pause 0.09 s from the wait, so the wait takes the half second the earlier revision set aside. You chose to stop there: if a pause comes near 2.5 s again, one number has run out of room (3 s was measured too slow on finished sentences), and the next step is option D of the Smart Turn wait revision, a better end of turn signal. The voice check now asks for at least 10 turns of any kind with at least 3 word searches instead of 10 finished turns: what this change can break is the wait, and the finished turn latency already has three sessions of your voice behind it.
+
 ## References
 
 **Project sources**:
