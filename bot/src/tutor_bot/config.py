@@ -94,9 +94,7 @@ def load() -> Config:
     smart_turn_stop_secs = _float("SMART_TURN_STOP_SECS", SMART_TURN_STOP_SECS)
     low, high = SMART_TURN_STOP_RANGE
     if not low <= smart_turn_stop_secs <= high:
-        raise SystemExit(
-            f"SMART_TURN_STOP_SECS must be between {low} and {high} seconds, not {smart_turn_stop_secs}."
-        )
+        raise SystemExit(f"SMART_TURN_STOP_SECS must be between {low} and {high} seconds, not {smart_turn_stop_secs}.")
     return Config(
         port=int(os.getenv("BOT_PORT", "7860")),
         token=token,

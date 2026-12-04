@@ -18,7 +18,13 @@ LINES = [
 
 cache = Path.home() / ".cache/pipecat/kokoro-onnx"
 kokoro = Kokoro(str(cache / "kokoro-v1.0.onnx"), str(cache / "voices-v1.0.bin"))
-silence = lambda secs: np.zeros(int(24000 * secs), dtype=np.float32)
+
+
+def silence(secs: float) -> np.ndarray:
+    """Return `secs` seconds of silence at 24 kHz."""
+    return np.zeros(int(24000 * secs), dtype=np.float32)
+
+
 parts = [silence(6.0)]
 for line in LINES:
     audio, _ = kokoro.create(line, voice="am_michael", lang="en-us")

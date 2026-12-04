@@ -10,7 +10,8 @@ Barge in is Pipecat's default: speaking while the tutor talks stops it.
 import asyncio
 import os
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable, Coroutine
+from typing import Any
 
 from loguru import logger
 from pipecat.audio.turn.smart_turn.base_smart_turn import SmartTurnParams
@@ -153,7 +154,7 @@ class ModelErrorWatch(BaseObserver):
     runner died: the callback restarts it and marks the models cold.
     """
 
-    def __init__(self, services: dict, on_error: Callable[[], Awaitable[None]]):
+    def __init__(self, services: dict, on_error: Callable[[], Coroutine[Any, Any, None]]):
         """services maps each watched service to its name in the log."""
         super().__init__()
         self._services = services
@@ -207,10 +208,10 @@ class TurnTimer(BaseObserver):
         if not data.first_push:
             return
         frame, now = data.frame, time.monotonic()
-        spoken = isinstance(frame, TranscriptionFrame) and bool(frame.text.strip())
-        if spoken:
+        spoken = frame if isinstance(frame, TranscriptionFrame) and frame.text.strip() else None
+        if spoken is not None:
             # Every segment counts: a pause can split one turn into several.
-            self._heard.append(frame.text.strip())
+            self._heard.append(spoken.text.strip())
         downstream = data.direction == FrameDirection.DOWNSTREAM
         if isinstance(frame, VADUserStartedSpeakingFrame):
             # Speech again before the turn ended: the silence was a pause.
@@ -228,8 +229,8 @@ class TurnTimer(BaseObserver):
             for item in frame.data:
                 if isinstance(item, TurnMetricsData):
                     self._complete = item.is_complete
-        elif spoken:
-            self._turn.setdefault("stt_final" if frame.finalized else "stt", now)
+        elif spoken is not None:
+            self._turn.setdefault("stt_final" if spoken.finalized else "stt", now)
         elif isinstance(frame, UserStoppedSpeakingFrame):
             self._pause_start = None  # speech after the turn end is a new turn
             self._turn.setdefault("turn_end", now)
@@ -253,7 +254,7 @@ async def run_session(
     connection: SmallWebRTCConnection,
     config: Config,
     ollama_url: str,
-    on_model_error: Callable[[], Awaitable[None]],
+    on_model_error: Callable[[], Coroutine[Any, Any, None]],
 ) -> None:
     transport = SmallWebRTCTransport(
         webrtc_connection=connection,
@@ -279,6 +280,7 @@ async def run_session(
     )
     # Both voices speak the first clause of each reply early (spec 0001, speaking early).
     if config.tts_engine == "phonon":
+        assert config.tts_model is not None, "config.load() sets a Phonon model for the phonon engine"
         tts = PhononTTSService(base_url=ollama_url, model=config.tts_model, voice=config.tts_voice)
         watched = {llm: "Chat", tts: "Speech"}
     else:
@@ -296,9 +298,7 @@ async def run_session(
     context = LLMContext()
     user_agg, assistant_agg = LLMContextAggregatorPair(
         context,
-        user_params=LLMUserAggregatorParams(
-            vad_analyzer=vad, user_turn_strategies=user_turn_strategies(config)
-        ),
+        user_params=LLMUserAggregatorParams(vad_analyzer=vad, user_turn_strategies=user_turn_strategies(config)),
     )
 
     worker: PipelineWorker | None = None
@@ -309,16 +309,18 @@ async def run_session(
 
     echo = EchoWatch(notify)
 
-    pipeline = Pipeline([
-        transport.input(),
-        stt,
-        echo,
-        user_agg,
-        llm,
-        tts,
-        transport.output(),
-        assistant_agg,
-    ])
+    pipeline = Pipeline(
+        [
+            transport.input(),
+            stt,
+            echo,
+            user_agg,
+            llm,
+            tts,
+            transport.output(),
+            assistant_agg,
+        ]
+    )
 
     latency = UserBotLatencyObserver()
 

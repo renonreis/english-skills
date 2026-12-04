@@ -13,7 +13,9 @@ from aiortc.contrib.media import MediaBlackhole, MediaPlayer
 
 async def main(port: int, token: str, secs: float, wav: str) -> None:
     pc = RTCPeerConnection()
-    pc.addTrack(MediaPlayer(wav).audio)
+    audio = MediaPlayer(wav).audio
+    assert audio is not None, f"{wav} has no audio track"
+    pc.addTrack(audio)
     pc.addTransceiver("video", direction="recvonly")
     sink = MediaBlackhole()
     pc.on("track", sink.addTrack)

@@ -104,10 +104,10 @@ class PrivateOllama:
                 return False
             if self.port is not None:
                 # A restart keeps the port, so the chat client's URL never changes.
-                return await self._spawn_and_wait()
+                return await self._spawn_and_wait(self.binary)
             for _ in range(PORT_ATTEMPTS):
                 self.port = free_port()
-                if await self._spawn_and_wait():
+                if await self._spawn_and_wait(self.binary):
                     return True
                 if not self._address_in_use:
                     break
@@ -130,12 +130,13 @@ class PrivateOllama:
         logger.warning("The private Ollama server is gone; starting it again")
         await self.start()
 
-    async def _spawn_and_wait(self) -> bool:
+    async def _spawn_and_wait(self, binary: str) -> bool:
         self._address_in_use = False
         env = {**os.environ, **SERVER_ENV, "OLLAMA_HOST": f"127.0.0.1:{self.port}"}
         # No start_new_session: the server must stay in the bot's process group.
         self._process = await asyncio.create_subprocess_exec(
-            self.binary, "serve",
+            binary,
+            "serve",
             env=env,
             stdin=asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.PIPE,
