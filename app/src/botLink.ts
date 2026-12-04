@@ -24,8 +24,7 @@ export const openMicSettings = () => invoke<void>("open_mic_settings");
 
 export const botUrl = (info: BotInfo, path: string) => `http://127.0.0.1:${info.port}${path}`;
 
-export const authHeaders = (info: BotInfo) =>
-  new Headers({ Authorization: `Bearer ${info.token}` });
+export const authHeaders = (info: BotInfo) => new Headers({ Authorization: `Bearer ${info.token}` });
 
 /** One health check; a refused connection while the bot boots reads as "loading". */
 export async function checkHealth(info: BotInfo): Promise<Health> {
@@ -48,7 +47,7 @@ export async function probeMicrophone(): Promise<MediaTrackSettings | "denied"> 
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
     });
     const settings = stream.getAudioTracks()[0]?.getSettings() ?? {};
-    stream.getTracks().forEach((t) => t.stop());
+    for (const t of stream.getTracks()) t.stop();
     return settings;
   } catch (e) {
     console.warn("Microphone request failed", e);

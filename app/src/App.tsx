@@ -1,18 +1,18 @@
 // The walking skeleton window (spec 0001): start the bot, wait for ready,
 // then talk over local WebRTC. Feature 5 grows this into the tutor screen.
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { listen } from "@tauri-apps/api/event";
 import { LogLevel, logger, PipecatClient, RTVIEvent } from "@pipecat-ai/client-js";
 import { PipecatClientAudio, PipecatClientProvider } from "@pipecat-ai/client-react";
 import { SmallWebRTCTransport } from "@pipecat-ai/small-webrtc-transport";
+import { listen } from "@tauri-apps/api/event";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   authHeaders,
-  BotInfo,
+  type BotInfo,
   botUrl,
   checkHealth,
   getBotInfo,
-  Health,
+  type Health,
   openMicSettings,
   POLL_MS,
   probeMicrophone,
@@ -157,28 +157,32 @@ export default function App() {
       <Status phase={phase} speaker={speaker} logPath={info?.log_path} />
       <div className="actions">
         {(phase.kind === "ready" || phase.kind === "disconnected") && (
-          <button className="primary" onClick={start}>
+          <button type="button" className="primary" onClick={start}>
             Start talking
           </button>
         )}
         {phase.kind === "live" && (
           <>
-            <button className="primary" onClick={stop}>
+            <button type="button" className="primary" onClick={stop}>
               Stop
             </button>
-            <button onClick={echoTest}>Echo test</button>
+            <button type="button" onClick={echoTest}>
+              Echo test
+            </button>
           </>
         )}
         {phase.kind === "mic-blocked" && (
           <>
-            <button className="primary" onClick={openMicSettings}>
+            <button type="button" className="primary" onClick={openMicSettings}>
               Open microphone settings
             </button>
-            <button onClick={start}>Try again</button>
+            <button type="button" onClick={start}>
+              Try again
+            </button>
           </>
         )}
         {phase.kind === "failed" && (
-          <button className="primary" onClick={restart}>
+          <button type="button" className="primary" onClick={restart}>
             Restart
           </button>
         )}
@@ -206,9 +210,7 @@ function Status({ phase, speaker, logPath }: { phase: Phase; speaker: Speaker; l
             <p key={m}>{MISSING_TEXT[m] ?? `Missing: ${m}.`}</p>
           ))}
           {terminal ? (
-            <p>
-              Fix: {phase.health.fix}. Then quit and open the app again.
-            </p>
+            <p>Fix: {phase.health.fix}. Then quit and open the app again.</p>
           ) : (
             <p>
               Run <code>{phase.health.fix}</code> in a terminal. This screen recovers by itself.
