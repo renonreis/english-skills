@@ -15,7 +15,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | # | Feature | Phase | Status |
 |---|---------|-------|--------|
 | 1 | Stack & architecture | Foundation | in-progress |
-| 2 | Coding standards & tooling | Foundation | in-progress |
+| 2 | Coding standards & tooling | Foundation | done |
 | 3 | Data model | Foundation | planned |
 | 4 | Design system & UI foundation | Foundation | planned |
 | 5 | Live tutor conversation | Release 1 | planned |
@@ -39,7 +39,7 @@ Decide the local voice pipeline, the window shell, how the two talk, which local
 - [ ] Verify it: `/check verify stack & architecture`
 Spec [0001](../specs/0001-stack-architecture/index.md) · code in `bot/`, `app/`, `scripts/`
 
-### 2. Coding standards & tooling · in-progress
+### 2. Coding standards & tooling · done
 Capture conventions from the real scaffolded project, then install lint, format, and pre-commit for both the pipeline code and the window code.
 **Done when:** root `AGENTS.md` reflects the real stack, and lint, format, and pre-commit run clean.
 - [x] Capture conventions + tooling choices: `/audit` (root `AGENTS.md`, `## Rules` and `## Tooling`)
