@@ -1,0 +1,45 @@
+# Lint, format, types, and tests on every push (AGENTS.md ## Tooling).
+# macOS runner: the bot's MLX speech models only install on Apple Silicon.
+name: ci
+on:
+  push:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v7
+      # setup-uv publishes exact tags only, no floating major tag.
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: bot/uv.lock
+      - name: Install the bot and its dev tools
+        run: uv sync --project bot --frozen
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: app/pnpm-lock.yaml
+      - name: Install the window packages
+        run: pnpm --dir app install --frozen-lockfile
+      - name: Add rustfmt and clippy
+        run: rustup component add rustfmt clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/src-tauri
+      - name: Lint, format, and types (the pre-commit hooks)
+        run: uvx pre-commit run --all-files --show-diff-on-failure
+      - name: Bot tests
+        working-directory: bot
+        run: .venv/bin/pytest
+      - name: Turn timer check
+        run: bot/.venv/bin/python scripts/probe/check_turn_timer.py
+      - name: Build the window code
+        run: pnpm --dir app build
+      - name: Clippy
+        run: cargo clippy --manifest-path app/src-tauri/Cargo.toml --all-targets -- -D warnings

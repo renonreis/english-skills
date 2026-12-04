@@ -229,7 +229,8 @@ class EarlyFirstChunkMixin:
     def __init__(self, **kwargs):
         # The model sometimes writes markdown ("**word**"); the voice would read the symbols.
         # (Pipecat 1.14 replaced MarkdownTextFilter with this transform.)
-        super().__init__(text_transforms=[("*", strip_markdown)], **kwargs)
+        # The TTS class listed after this mixin takes the arguments; pyright only sees object here.
+        super().__init__(text_transforms=[("*", strip_markdown)], **kwargs)  # pyright: ignore[reportCallIssue]
         self._first_clause = FirstClauseAggregator(
             aggregation_type=self._text_aggregator.aggregation_type,
             language=self._text_aggregator.language,
@@ -238,7 +239,7 @@ class EarlyFirstChunkMixin:
 
     async def _handle_llm_response_start(self, frame: LLMFullResponseStartFrame):
         self._first_clause.start_reply()
-        await super()._handle_llm_response_start(frame)
+        await super()._handle_llm_response_start(frame)  # pyright: ignore[reportAttributeAccessIssue]
 
 
 class EarlyKokoroTTSService(EarlyFirstChunkMixin, KokoroTTSService):

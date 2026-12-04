@@ -1,0 +1,14 @@
+# Lint and format rules for every Python file in the repo (bot/ and scripts/).
+# Chosen in AGENTS.md ## Tooling. Run: bot/.venv/bin/ruff check . && bot/.venv/bin/ruff format --check .
+line-length = 120
+target-version = "py312"
+extend-include = ["scripts/probe/summary"]
+# Vendored agent skills keep their upstream text.
+extend-exclude = [".claude"]
+
+[lint]
+# pycodestyle, pyflakes, import order, pyupgrade, bugbear
+select = ["E", "W", "F", "I", "UP", "B"]
+
+[lint.isort]
+known-first-party = ["tutor_bot"]

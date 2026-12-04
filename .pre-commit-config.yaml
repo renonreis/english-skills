@@ -1,0 +1,43 @@
+# Lint, format, and type checks before each commit (AGENTS.md ## Tooling).
+# Install the hook once: uvx pre-commit install
+# Run every hook on the whole repo: uvx pre-commit run --all-files
+# The hooks call the tools pinned in bot/uv.lock and app/pnpm-lock.yaml, so run
+# scripts/setup and `pnpm install` in app/ first. CI runs the same hooks.
+repos:
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff check (Python lint)
+        entry: bot/.venv/bin/ruff check --fix --force-exclude
+        language: system
+        types_or: [python]
+      - id: ruff-format
+        name: ruff format (Python format)
+        entry: bot/.venv/bin/ruff format --force-exclude
+        language: system
+        types_or: [python]
+      - id: pyright
+        name: pyright (Python types)
+        entry: bot/.venv/bin/pyright
+        language: system
+        types_or: [python]
+        pass_filenames: false
+      - id: biome
+        name: biome check (window lint and format)
+        entry: pnpm --dir app exec biome check --write
+        language: system
+        files: ^app/
+        exclude: ^app/src-tauri/
+        pass_filenames: false
+      - id: tsc
+        name: tsc (window types)
+        entry: pnpm --dir app exec tsc --noEmit
+        language: system
+        files: ^app/(src/|tsconfig)
+        pass_filenames: false
+      - id: rustfmt
+        name: rustfmt (Rust shell format)
+        entry: cargo fmt --manifest-path app/src-tauri/Cargo.toml
+        language: system
+        types: [rust]
+        pass_filenames: false

@@ -1,0 +1,7 @@
+{
+  "include": ["bot/src", "bot/tests", "scripts"],
+  "venvPath": "bot",
+  "venv": ".venv",
+  "pythonVersion": "3.12",
+  "typeCheckingMode": "basic"
+}

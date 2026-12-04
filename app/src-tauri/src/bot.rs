@@ -75,7 +75,9 @@ fn random_token() -> std::io::Result<String> {
 
 /// Keep bot.log under 5 MB: shift bot.log -> bot.log.1 -> bot.log.2 at spawn.
 fn rotate_log(path: &PathBuf) {
-    let too_big = fs::metadata(path).map(|m| m.len() > LOG_MAX_BYTES).unwrap_or(false);
+    let too_big = fs::metadata(path)
+        .map(|m| m.len() > LOG_MAX_BYTES)
+        .unwrap_or(false);
     if !too_big {
         return;
     }
@@ -89,8 +91,12 @@ fn rotate_log(path: &PathBuf) {
 
 fn read_setup() -> Result<SetupConfig, String> {
     let path = config_path();
-    let text = fs::read_to_string(&path)
-        .map_err(|_| format!("Setup has not run: {} is missing. Run scripts/setup.", path.display()))?;
+    let text = fs::read_to_string(&path).map_err(|_| {
+        format!(
+            "Setup has not run: {} is missing. Run scripts/setup.",
+            path.display()
+        )
+    })?;
     toml::from_str(&text).map_err(|e| format!("{} is not valid: {e}", path.display()))
 }
 
@@ -98,7 +104,12 @@ impl Bot {
     pub fn new() -> Self {
         Bot {
             child: None,
-            info: BotInfo { port: 0, token: String::new(), log_path: log_path().display().to_string(), error: None },
+            info: BotInfo {
+                port: 0,
+                token: String::new(),
+                log_path: log_path().display().to_string(),
+                error: None,
+            },
         }
     }
 
@@ -119,7 +130,11 @@ impl Bot {
         let log = log_path();
         fs::create_dir_all(log.parent().unwrap()).map_err(|e| e.to_string())?;
         rotate_log(&log);
-        let out = OpenOptions::new().create(true).append(true).open(&log).map_err(|e| e.to_string())?;
+        let out = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&log)
+            .map_err(|e| e.to_string())?;
         let err = out.try_clone().map_err(|e| e.to_string())?;
 
         let mut cmd = Command::new(&setup.python);
@@ -163,7 +178,9 @@ impl Bot {
 
     /// SIGTERM the bot's process group, then SIGKILL after the grace period.
     pub fn stop(&mut self) {
-        let Some(mut child) = self.child.take() else { return };
+        let Some(mut child) = self.child.take() else {
+            return;
+        };
         let pgid = child.id() as libc::pid_t;
         unsafe { libc::killpg(pgid, libc::SIGTERM) };
         let deadline = Instant::now() + KILL_GRACE;
@@ -191,11 +208,13 @@ impl Bot {
 
 /// Tell the window when the bot exits unexpectedly (spec 0001, AC-1).
 pub fn watch(app: AppHandle, bot: SharedBot) {
-    thread::spawn(move || loop {
-        thread::sleep(Duration::from_millis(500));
-        let code = bot.lock().unwrap().exited();
-        if let Some(code) = code {
-            let _ = app.emit("bot-exited", code);
+    thread::spawn(move || {
+        loop {
+            thread::sleep(Duration::from_millis(500));
+            let code = bot.lock().unwrap().exited();
+            if let Some(code) = code {
+                let _ = app.emit("bot-exited", code);
+            }
         }
     });
 }

@@ -34,7 +34,11 @@ fn open_mic_settings() -> Result<(), String> {
 fn ui_log(line: String) {
     use std::io::Write;
     let path = bot::log_path().with_file_name("ui.log");
-    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+    {
         let _ = writeln!(f, "{line}");
     }
 }
@@ -47,10 +51,18 @@ pub fn run() {
     let app = tauri::Builder::default()
         .manage(shared.clone())
         .setup(|app| {
-            bot::watch(app.handle().clone(), app.state::<SharedBot>().inner().clone());
+            bot::watch(
+                app.handle().clone(),
+                app.state::<SharedBot>().inner().clone(),
+            );
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![bot_info, restart_bot, open_mic_settings, ui_log])
+        .invoke_handler(tauri::generate_handler![
+            bot_info,
+            restart_bot,
+            open_mic_settings,
+            ui_log
+        ])
         .build(tauri::generate_context!())
         .expect("error while building the app");
 

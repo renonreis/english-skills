@@ -63,7 +63,7 @@ export class LocalMicManager {
   }
 
   async disconnect() {
-    this._stream?.getTracks().forEach((t) => t.stop());
+    for (const t of this._stream?.getTracks() ?? []) t.stop();
     this._stream = null;
   }
 
@@ -98,7 +98,7 @@ export class LocalMicManager {
 
   enableMic(enable: boolean) {
     this._micEnabled = enable;
-    this._stream?.getAudioTracks().forEach((t) => (t.enabled = enable));
+    for (const t of this._stream?.getAudioTracks() ?? []) t.enabled = enable;
   }
   enableCam() {}
   enableScreenShare() {}

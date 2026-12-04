@@ -1,6 +1,6 @@
+import { invoke } from "@tauri-apps/api/core";
 import React from "react";
 import ReactDOM from "react-dom/client";
-import { invoke } from "@tauri-apps/api/core";
 import App from "./App";
 
 // Mirror the console into ~/Library/Logs/english-skills/ui.log: the WKWebView
@@ -9,7 +9,9 @@ for (const level of ["log", "info", "warn", "error", "debug"] as const) {
   const original = console[level].bind(console);
   console[level] = (...args: unknown[]) => {
     original(...args);
-    const text = args.map((a) => (typeof a === "string" ? a : a instanceof Error ? a.stack ?? a.message : JSON.stringify(a))).join(" ");
+    const text = args
+      .map((a) => (typeof a === "string" ? a : a instanceof Error ? (a.stack ?? a.message) : JSON.stringify(a)))
+      .join(" ");
     invoke("ui_log", { line: `${new Date().toISOString()} ${level.toUpperCase()} ${text}` }).catch(() => {});
   };
 }

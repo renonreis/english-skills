@@ -88,9 +88,7 @@ def load_speech_models(config: Config) -> None:
         model = KOKORO_CACHE_DIR / "kokoro-v1.0.onnx"
         voices = KOKORO_CACHE_DIR / "voices-v1.0.bin"
         if not model.is_file() or not voices.is_file():
-            raise RuntimeError(
-                f"Kokoro files are missing in {KOKORO_CACHE_DIR}. Run TTS_ENGINE=kokoro scripts/setup."
-            )
+            raise RuntimeError(f"Kokoro files are missing in {KOKORO_CACHE_DIR}. Run TTS_ENGINE=kokoro scripts/setup.")
 
     SileroVADAnalyzer()
     LocalSmartTurnAnalyzerV3()
@@ -148,8 +146,12 @@ async def _warm_speech(client: httpx.AsyncClient, config: Config, ollama: Privat
     """One short speech request with the configured voice; a 4xx is terminal."""
     r = await client.post(
         f"{ollama.base_url}/audio/speech",
-        json={"model": config.tts_model, "input": SPEECH_WARM_TEXT, "voice": config.tts_voice,
-              "response_format": "pcm"},
+        json={
+            "model": config.tts_model,
+            "input": SPEECH_WARM_TEXT,
+            "voice": config.tts_voice,
+            "response_format": "pcm",
+        },
     )
     if 400 <= r.status_code < 500:
         raise SpeechRefused(f"Phonon warm up refused ({r.status_code}): {r.text[:200]}")

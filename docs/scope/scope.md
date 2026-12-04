@@ -43,7 +43,7 @@ Spec [0001](../specs/0001-stack-architecture/index.md) · code in `bot/`, `app/`
 Capture conventions from the real scaffolded project, then install lint, format, and pre-commit for both the pipeline code and the window code.
 **Done when:** root `AGENTS.md` reflects the real stack, and lint, format, and pre-commit run clean.
 - [x] Capture conventions + tooling choices: `/audit` (root `AGENTS.md`, `## Rules` and `## Tooling`)
-- [ ] Install the tooling: `/develop tooling`
+- [x] Install the tooling: `/develop tooling` (`ruff.toml`, `pyrightconfig.json`, `bot/tests/`, `app/biome.json`, `.pre-commit-config.yaml`, `.github/workflows/ci.yml`)
 
 ### 3. Data model · needs a decision
 The few things the app keeps on disk: sessions, their turns (who said what, when), the scenario used, and the feedback produced. Release 1 keeps nothing; this shape must still fit history and feedback later without a rewrite.

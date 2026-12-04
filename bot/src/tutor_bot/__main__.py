@@ -36,9 +36,7 @@ async def serve() -> None:
     from .speech import cap_mlx_cache
 
     cap_mlx_cache()
-    server = uvicorn.Server(
-        uvicorn.Config(create_app(config), host="127.0.0.1", port=config.port, log_level="info")
-    )
+    server = uvicorn.Server(uvicorn.Config(create_app(config), host="127.0.0.1", port=config.port, log_level="info"))
     if config.parent_pid:
         asyncio.create_task(watch_parent(config.parent_pid, server))
     logger.info(
