@@ -20,7 +20,10 @@ A macOS only, fully offline English tutor you talk to out loud: a Python voice b
 scripts/setup && (cd app && pnpm install)
 # Build and open the debug app (it spawns the bot; logs in ~/Library/Logs/english-skills/)
 cd app && pnpm tauri build --debug && open "src-tauri/target/debug/bundle/macos/English Skills.app"
-# Test (pytest arrives with /develop tooling)
+# Lint, format, and types (the pre-commit hooks; install them once with `uvx pre-commit install`)
+uvx pre-commit run --all-files
+# Test (CI runs these plus the window build and clippy on every push)
+(cd bot && .venv/bin/pytest)
 bot/.venv/bin/python scripts/probe/check_turn_timer.py
 scripts/probe/run   # app closed: 3 synthetic voice turns and a latency summary
 ```
@@ -61,7 +64,7 @@ Chosen by /audit, installed by `/develop tooling`: Ruff (lint and format) and py
 - [uv](.claude/skills/uv/): `astral-sh/agent-plugins`, uv projects, dependencies, and scripts
 - [vite](.claude/skills/vite/): `antfu/skills`, Vite 8 config, plugins, and the Rolldown migration
 
-Declined: Agent Skills for GitHub Actions (`wshobson/agents`), Biome (`paulrberg/agent-skills`), Ruff (`laurigates/claude-plugins`) · MCP servers: none (Tauri MCP and Ollama MCP offered and deferred, not declined)
+Declined: Agent Skills for GitHub Actions (`wshobson/agents`), Biome (`paulrberg/agent-skills`), Ruff (`laurigates/claude-plugins`), pyright, pytest, pre-commit · MCP servers: none (Tauri MCP and Ollama MCP offered and deferred, not declined)
 
 ## Context files
 
