@@ -1,0 +1,29 @@
+# Verify: Design system & UI foundation · spec 0003 · 2026-12-07
+_Steps derived from spec 0003 acceptance criteria. `/check verify` runs these in the built debug app (`cd app && pnpm tauri build --debug`); compare each screen with its artboard in the Paper file (page Window states)._
+
+## UI / manual
+- [ ] Open the app on a warm machine → Starting, then Ready, each matching its artboard (wave at rest, title, one wide button with the Space chip, no model checklist) → AC-1
+- [ ] Set macOS to Light appearance → the window stays dark → AC-1
+- [ ] Turn the network off, quit and open the app → text renders in Geist and mono labels in JetBrains Mono; Web Inspector's Network tab shows no request outside `127.0.0.1` and the app's origin → AC-3
+- [ ] At Ready press Space without clicking anything → Connecting, then live; press Esc → Ready; hold Space down for 2 s at Ready → exactly one start → AC-4
+- [ ] Tab through every state with buttons → each button gets the 2 px focus ring 3 px outside it, in reading order; while Starting press Space → nothing starts → AC-4
+- [ ] Talk: at your turn the wave rests in gray; speak → the wave turns white and gray and grows with your voice (louder voice, taller wave); the tutor answers → the wave turns blue and moves with its voice, the label reads TUTOR → AC-5
+- [ ] While the tutor speaks → its caption grows at 20 px; when it stops and you speak → the same caption stays, muted; the next reply replaces it; Stop → the caption is gone → AC-7
+- [ ] System Settings › Accessibility › Display › Reduce motion on, then talk → the wave changes color with each state but never moves; turn Reduce motion off while live → the wave starts moving without a restart → AC-6
+- [ ] Start the bot with the chat model missing (`LLM_MODEL=nope:1b` in `config.toml`) → Setup needed lists one row and shows `ollama pull nope:1b`; Copy → the button reads "Copied" for about 2 s, and pasting in Terminal gives that exact command; click Copy twice quickly → one "Copied" that lasts about 2 s from the last click; in Tutor stopped, Copy puts the log path on the clipboard; if the clipboard write fails (Web Inspector: override `navigator.clipboard.writeText` to reject) → "Copy failed" for about 2 s and the command stays selectable → AC-8
+- [ ] Deny the microphone in a fresh bundle, press Start → Microphone blocked matches its artboard; the notice's Open button opens Privacy & Security → AC-1
+- [ ] Kill the bot process while Ready → Tutor stopped with the log path and Copy, matching its artboard → AC-1
+- [ ] While live, press Echo test and stay quiet → the running notice counts up from 0:00, the bar fills over 30 s, the Echo test button is hidden; the result notice reads passed (green) with 0 starts or failed (yellow) with the count → AC-9
+- [ ] With speakers loud and no headphones, talk over the tutor until `echo_suspected` arrives → the informative headphones notice shows; the next Start clears it → AC-9
+- [ ] Tab to Copy in Setup needed and press Space → it copies, and no talk starts; while live, Tab to Echo test and press Space → the echo test starts and the talk keeps going → AC-4
+- [ ] Press Echo test, then Esc during the test → the talk stops and the notice clears → AC-4, AC-9
+- [ ] While the tutor speaks, press Stop → Ready shows the wave at rest, no caption, and no clock; the late `BotStoppedSpeaking` changes nothing; then kill the bot process during a talk → Tutor stopped with no caption and no clock; restart, talk, and sleep the Mac for 1 minute → Disconnected with a dimmed wave and no caption → AC-11
+- [ ] Resize the window to 360 × 480 in Setup needed with a long `fix` and in live with a long caption → the command wraps, the stage scrolls, the buttons stay at the bottom, the wave fills the narrower width and stays sharp → AC-12
+- [ ] In the debug build's Web Inspector, run `document.querySelectorAll("canvas").length` while live → `1` (StrictMode did not leave a second siriwave) → invariant: one siriwave instance
+- [ ] VoiceOver on: move through live states → it announces each new state title once, reads the button as "Start talking" or "Stop", and does not read the caption as it grows → AC-10
+
+## Commands
+- [ ] `grep -rnE "#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(|oklch\(|color-mix\(" app/src --include=*.css --include=*.ts --include=*.tsx` → hits only in `app/src/styles/tokens.css` → AC-2
+- [ ] After `pnpm tauri build --debug`, `ls app/dist/assets/*.woff2` → both font files are there, and `grep -c "data:font" app/dist/assets/*.css` → 0 → AC-3
+- [ ] `grep '"siriwave"' app/package.json` → `"siriwave": "2.4.0"` (exact, no caret) → Configuration required
+- [ ] `uvx pre-commit run --all-files` → passes (Biome and `tsc --noEmit` clean) → AC-2

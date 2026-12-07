@@ -17,7 +17,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 1 | Stack & architecture | Foundation | in-progress |
 | 2 | Coding standards & tooling | Foundation | done |
 | 3 | Data model | Foundation | planned |
-| 4 | Design system & UI foundation | Foundation | planned |
+| 4 | Design system & UI foundation | Foundation | in-progress |
 | 5 | Live tutor conversation | Release 1 | planned |
 | 6 | Live transcript | Release 2 | planned |
 | 7 | Practice scenarios | Release 3 | planned |
@@ -50,10 +50,18 @@ The few things the app keeps on disk: sessions, their turns (who said what, when
 **Done when:** sessions, turns, scenarios, and feedback are defined with how they are stored locally, and later releases (transcript, feedback, history) fit without a breaking change.
 - [ ] Design it (spec): `/architect data model`
 
-### 4. Design system & UI foundation · needs a decision
+### 4. Design system & UI foundation · in-progress
 A compact window look: type, color, spacing, the start and stop control, a clear listening, thinking, and speaking state, and the transcript bubble. Designed in Paper.
 **Done when:** `design.md` covers type, color, spacing, and the base components, and the talk control is usable by keyboard with a visible state for listening, thinking, and speaking.
-- [ ] Design it (spec): `/architect design system & UI foundation`
+- [x] Design it (spec): `/architect design system & UI foundation`
+- [ ] Build it: `/develop design system & UI foundation`
+  - [ ] Tokens and bundled fonts (AC-2, AC-3)
+  - [ ] Window shell, TalkButton, StatusPill, keyboard and focus (AC-1, AC-4, AC-12)
+  - [ ] VoiceWave, mic level, live states, and the reset (AC-5, AC-6, AC-11)
+  - [ ] Caption, notices, setup, microphone, failure, and echo states (AC-7, AC-8, AC-9)
+  - [ ] Accessibility and the full verify walk (AC-10, AC-1)
+- [ ] Verify it: `/check verify design system & UI foundation`
+Spec [0003](../specs/0003-design-system-ui-foundation/index.md) · design in Paper (English Skills · App UI) · [design.md](../design.md)
 
 ## Release 1: Smallest usable tutor
 
@@ -97,6 +105,7 @@ Out of scope for the current build pass, kept so the plan stays honest.
 - **Progress over time**: track recurring mistakes and level across sessions · needs a decision
 - **Pronunciation feedback**: score or comment on how you pronounce words · needs a decision
 - **Optional cloud model**: point the tutor at a stronger hosted model when you want · needs a decision
+- **Light theme**: a light window from Triquetra's light tokens (from spec 0003)
 - **Packaged app for others**: a signed, installable app bundle with models included · needs a decision
 
 ## Legend

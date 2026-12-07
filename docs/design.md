@@ -1,0 +1,105 @@
+# English Skills design
+
+How the tutor window looks and why. The decision and its build plan are in [spec 0003](specs/0003-design-system-ui-foundation/index.md); the source of truth for every value is the Paper file **English Skills · App UI** (`https://app.paper.design/file/01M8WFS2A8PWPG4TADG4PSRVY8`), page **Design system** for tokens and components, page **Window states** for every screen. Read exact values from Paper (`get_jsx`, `get_computed_styles`), not from screenshots.
+
+## Direction
+
+An instrument panel at night: a graphite window, one blue light that belongs to the tutor, and a voice wave in the middle that tells you at a glance who has the floor. Big type for the state and for what the tutor says, small mono labels for everything else. One big button; everything else stays quiet. Dark only for now.
+
+## Tokens
+
+The window uses your **Triquetra DS** tokens (`--tq-*`) with their dark values, plus a small app layer (`--es-*`). In code they live in one file, `app/src/styles/tokens.css`; no component holds a raw color.
+
+**Color roles** (Triquetra semantic, dark):
+
+| Role | Token | Use |
+|---|---|---|
+| Window | `--tq-color-bg-canvas` (neutral 900) | background |
+| Surface | `--tq-color-bg-surface` (neutral 800) | your bubble, quiet fills |
+| Text | `--tq-color-fg-default` / `--tq-color-fg-muted` | main text / secondary text |
+| Tutor label | `--tq-color-fg-link` | the TUTOR label, highlights |
+| Lines | `--tq-color-border-default` | caption divider, ghost buttons, command rows |
+| Focus | `--tq-color-border-focus` | keyboard focus ring |
+| Status | `--tq-color-status-{positive,warning,negative,informative}-{bg,fg,border}` | pills and notices only |
+| Primary action | `--tq-color-action-primary-{bg,fg}` | the TalkButton (white on dark) |
+
+**Voice colors** (`--es-voice-*`, each with an `-rgb` triplet for siriwave): idle is neutral 600; you are neutral 0, 300, 500; the tutor speaking is secondary 200, 400, 600; the tutor thinking is secondary 500, 700, 800. Blue means the tutor and nothing else.
+
+**Type** (Geist and JetBrains Mono, bundled):
+
+| Style | Font, size / line height | Token |
+|---|---|---|
+| State title | Geist 30/34 bold, tracking −0.025em | `--es-text-state` |
+| Tutor caption | Geist 20/28 regular, −0.01em | `--es-text-caption` |
+| Your words | Geist 16/22 regular | `--tq-font-size-md` |
+| Body | Geist 14/20 regular | `--tq-font-size-sm` |
+| Label | JetBrains Mono 12/16 caps, +0.08em | `--es-text-label` |
+| Command | JetBrains Mono 14/20 | `--tq-font-size-sm` |
+
+**Space and size**: Triquetra's 4 px scale (`--tq-space-1` to `--tq-space-12`). Window padding 24 px (20 px on top), `--es-window-padding`. TalkButton 44 px tall, `--es-control-height`. Wave 120 px tall, `--es-wave-height`. Radius: controls 6 px, surfaces 8 px, pills full.
+
+## Components
+
+- **VoiceWave**: siriwave 2.4.0 in the `ios9` style, full content width. Modes: idle (almost flat, gray), listening (white and gray, follows your microphone level), thinking (dim blue, low and slow), speaking (blue, follows the tutor's voice level). With Reduce motion on, it draws one still frame per state.
+- **TalkButton**: the one primary control, full width. "Start talking" with a Space chip, "Stop" with an Esc chip, a disabled look while the app cannot start. It holds focus whenever it is enabled.
+- **StatusPill**: top right. Starting (informative), Ready and Connecting (neutral), Live · mm:ss (positive), Setup needed and Disconnected (warning), Mic blocked and Stopped (negative).
+- **Notice**: a boxed message in a tone. Big form: title, a mono command row with Copy, a help line (setup, failure). Compact form: icon, title, one line (echo hint, echo result), or a title with a clock and a bar (echo test running).
+- **TranscriptBubble**: the tutor talks big (plain 20/28 text, left), you talk boxed (filled bubble, right, 16/22). Variants: muted, cut off (a CUT OFF label), pending (three dots while your words are transcribed), and a highlight span for later features.
+- **Quiet buttons**: ghost (Echo test), neutral (Open Settings), inline (Copy, which turns into "Copied").
+
+## Screen pattern
+
+Every state uses the same frame, so nothing jumps: header (English Skills, a mono tag, the pill) · stage, centered (the wave, then the state block: mono label, title, one line, and any notice) · while live, the caption under a thin line · the actions row at the bottom, always in the same place.
+
+| State | Wave | Label · title | Notice | Actions |
+|---|---|---|---|---|
+| Starting | idle, dimmed | SETUP · Getting ready | none | TalkButton disabled |
+| Connecting | idle, dimmed | FREE TALK · Connecting | none | TalkButton disabled, "Connecting…" |
+| Ready | idle | FREE TALK · Ready when you are | none | Start talking |
+| Setup needed | none | SETUP · One thing is missing | warning, the fix command; the missing items listed below | TalkButton disabled |
+| Microphone blocked | none | MICROPHONE · I can't hear you | warning, where to allow it, with an Open button | Try again |
+| Tutor stopped | none | ERROR · The tutor stopped | negative, the log path | Restart the tutor |
+| Disconnected | idle, dimmed | FREE TALK · Connection dropped | none | Start talking |
+| Live · your turn | idle | YOU · Your turn | none | Stop, Echo test |
+| Live · listening | listening | YOU · Listening | none | Stop, Echo test |
+| Live · speaking | speaking | TUTOR · Speaking | none | Stop, Echo test |
+| Echo suspected | as live | as live | informative, headphones | Stop, Echo test |
+| Echo test running | speaking | ECHO TEST · Stay quiet | informative, clock and bar | Stop |
+| Echo test result | as live | as live | positive passed, or warning failed with the count | Stop, Echo test |
+
+**Copy** (the line under each title; the Paper artboards win on any conflict):
+
+| State | Line |
+|---|---|
+| Starting | Loading the models. The first start can take a minute. |
+| Connecting | Opening the line to the tutor on this Mac. |
+| Ready | Press Start and say hello. Everything runs on this Mac. |
+| Setup needed | the window's line for the first missing item, for example "The speech recognition model is not downloaded yet." |
+| Microphone blocked | macOS is blocking the microphone for English Skills. |
+| Tutor stopped | the failure reason, then "Restart usually fixes it." |
+| Disconnected | The tutor is still running. Press Start to talk again. |
+| Live · your turn | Say something. The tutor is listening. |
+| Live · listening | Pause when you finish. It answers right away. |
+| Live · speaking | Talk over it any time to cut in. |
+| Echo test running | A clip plays. The tutor listens for itself. |
+| Thinking (0002) | Working on a reply. |
+| Still listening (0002) | Take your time and finish your thought. |
+| Interrupted (0002) | You cut in, so the tutor stopped. |
+
+The header tag is separate from the state label: `offline` outside a talk, `free talk` during one (feature 7 puts the scenario there).
+
+Feature 5 owns the tutor's behavior; its spec 0002 defines when these show, and the Paper file already draws them: **Thinking** (thinking wave, TUTOR · Thinking), **Still listening** (a held turn: dimmed listening wave, YOU · Still listening), and **Interrupted** (listening wave, the cut off caption).
+
+## Interaction
+
+- Space starts or stops from anywhere in the window, once per press; Esc always stops a live talk. When another button has focus, Space presses that button instead.
+- The TalkButton takes focus when it appears or becomes enabled; keyboard focus shows a 2 px focus ring 3 px outside the control.
+- Stopping, a dropped connection, or a failure resets the live view: wave at rest, caption cleared, clock stopped.
+- At the smallest window (360 × 480) the stage scrolls and the actions stay at the bottom; long commands wrap.
+- VoiceOver hears each new state title once (a polite live region), never the caption as it grows.
+- Motion follows the voice; with Reduce motion on, nothing moves.
+
+## Later
+
+- A light theme from Triquetra's light tokens (the names are already semantic).
+- Scenario names in the header tag (feature 7), the stacked transcript (feature 6), and history (feature 9) reuse these components.
