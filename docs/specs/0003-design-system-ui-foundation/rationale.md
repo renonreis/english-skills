@@ -8,7 +8,7 @@ The window is small (420 × 620, at least 360 × 480), a WKWebView inside Tauri,
 
 Two things already exist. Your Triquetra design system in Paper holds a full token set (neutral, secondary blue, status colors, Geist and JetBrains Mono, a 4 px space scale, light and dark semantic roles) and a component library. And a Paper file, English Skills · App UI, already holds a dark draft of 11 window states built from a copy of those tokens, with a round orb as the state indicator. That draft also shows data the bot does not give (a per model loading checklist) and lacks the echo test states and the interrupted state.
 
-Feature 5 (the live conversation, spec 0002) is being specified at the same time and owns the tutor's behavior: when it thinks, when it holds a turn, what an interruption does. This spec must draw those states without deciding them.
+Feature 5 (the live conversation, spec 0002) owns the tutor's behavior: when it holds a turn and what an interruption does. Its spec adds one signal for the window, the `turn_held` app message, says an interrupted reply needs no state of its own (the window goes back to listening), and leaves every other live state for this spec to read from Pipecat's client events. So this spec wires thinking and still listening, and drops the interrupted screen the draft had.
 
 ## Options considered
 

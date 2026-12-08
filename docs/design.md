@@ -44,7 +44,7 @@ The window uses your **Triquetra DS** tokens (`--tq-*`) with their dark values, 
 - **TalkButton**: the one primary control, full width. "Start talking" with a Space chip, "Stop" with an Esc chip, a disabled look while the app cannot start. It holds focus whenever it is enabled.
 - **StatusPill**: top right. Starting (informative), Ready and Connecting (neutral), Live · mm:ss (positive), Setup needed and Disconnected (warning), Mic blocked and Stopped (negative).
 - **Notice**: a boxed message in a tone. Big form: title, a mono command row with Copy, a help line (setup, failure). Compact form: icon, title, one line (echo hint, echo result), or a title with a clock and a bar (echo test running).
-- **TranscriptBubble**: the tutor talks big (plain 20/28 text, left), you talk boxed (filled bubble, right, 16/22). Variants: muted, cut off (a CUT OFF label), pending (three dots while your words are transcribed), and a highlight span for later features.
+- **TranscriptBubble**: the tutor talks big (plain 20/28 text, left), you talk boxed (filled bubble, right, 16/22). Variants: muted, cut off (a CUT OFF label, kept for later; nothing uses it yet), pending (three dots while your words are transcribed), and a highlight span for later features.
 - **Quiet buttons**: ghost (Echo test), neutral (Open Settings), inline (Copy, which turns into "Copied").
 
 ## Screen pattern
@@ -62,6 +62,8 @@ Every state uses the same frame, so nothing jumps: header (English Skills, a mon
 | Disconnected | idle, dimmed | FREE TALK · Connection dropped | none | Start talking |
 | Live · your turn | idle | YOU · Your turn | none | Stop, Echo test |
 | Live · listening | listening | YOU · Listening | none | Stop, Echo test |
+| Live · still listening | listening, dimmed | YOU · Still listening | none | Stop, Echo test |
+| Live · thinking | thinking | TUTOR · Thinking | none | Stop, Echo test |
 | Live · speaking | speaking | TUTOR · Speaking | none | Stop, Echo test |
 | Echo suspected | as live | as live | informative, headphones | Stop, Echo test |
 | Echo test running | speaking | ECHO TEST · Stay quiet | informative, clock and bar | Stop |
@@ -82,13 +84,12 @@ Every state uses the same frame, so nothing jumps: header (English Skills, a mon
 | Live · listening | Pause when you finish. It answers right away. |
 | Live · speaking | Talk over it any time to cut in. |
 | Echo test running | A clip plays. The tutor listens for itself. |
-| Thinking (0002) | Working on a reply. |
-| Still listening (0002) | Take your time and finish your thought. |
-| Interrupted (0002) | You cut in, so the tutor stopped. |
+| Live · still listening | Take your time and finish your thought. |
+| Live · thinking | Working on a reply. |
 
 The header tag is separate from the state label: `offline` outside a talk, `free talk` during one (feature 7 puts the scenario there).
 
-Feature 5 owns the tutor's behavior; its spec 0002 defines when these show, and the Paper file already draws them: **Thinking** (thinking wave, TUTOR · Thinking), **Still listening** (a held turn: dimmed listening wave, YOU · Still listening), and **Interrupted** (listening wave, the cut off caption).
+Feature 5 owns the tutor's behavior (spec 0002). Its one signal for the window is `turn_held`: when the tutor waits for you to finish a sentence, the window shows **Still listening**. After your turn ends the window shows **Thinking** until the tutor starts to speak. When you talk over the tutor it simply stops and the window goes back to listening: there is no interrupted screen (the Paper artboard stays only as a record).
 
 ## Interaction
 
