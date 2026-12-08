@@ -71,7 +71,7 @@ Press start, talk in English, and the tutor answers by voice. You can cut in whi
 - [x] Design it (spec): `/architect live tutor conversation`
 - [ ] Build it: `/develop live tutor conversation`
   - [ ] Sam you can understand: prompt and chat settings, Hadley at 0.85x with the time stretch, `Tutor said` log (AC-1, AC-3 to AC-7, AC-12)
-  - [ ] Sam that waits for your whole sentence: open ending wait, early cut in merge, `turn_held` and `turn_resumed` (AC-8, AC-9, AC-11)
+  - [ ] Sam that takes turns well: open ending wait, early release of finished held turns, early cut in merge, verbatim slow repeat, `turn_held` and `turn_resumed` (AC-7, AC-8, AC-9, AC-11, AC-13)
   - [ ] Sam that remembers the whole session: 8192 token context and the history trim (AC-10)
   - [ ] Chat check probe: `scripts/probe/chat_check` (AC-3 to AC-5, AC-7)
 - [ ] Verify it: `/check verify live tutor conversation`

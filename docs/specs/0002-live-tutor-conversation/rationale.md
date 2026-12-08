@@ -128,3 +128,24 @@ A recast counts when the reply contains the correct form ("went", "doesn't like"
 |---|---|---|
 | Pipecat markers, run 1 to 3 | 14, 16, 11 of 16 | malformed marker output; "I cannot understand" judged "needs time" |
 | `ends_open()` word rule | 15 of 16, every run | misses "about how a security" |
+
+## Update 2026-12-08: early release and verbatim repeat
+
+A peer spike tested Gemini Live against this spec (`docs/spikes/gemini-live.md` on the `spike/gemini-live` branch; the engineer kept the tutor local, finding Hadley at 0.85x clearer than Gemini's voice). It brought two lessons back:
+
+- **The held turn tail.** Gemini did not cut in during pauses of 1.5 s and 2.0 s in the middle of a sentence, yet it answered about 1.1 s after a sentence really ended. Here, a finished sentence that Smart Turn judges unfinished waits 3.1 to 3.9 s. The 9 held turns in the 2026-12-03 log, read with `ends_closed()`:
+
+| Heard text (held by Smart Turn) | Really finished | `ends_closed()` |
+|---|---|---|
+| "Oh I'm good." | yes | release |
+| "I should run the end. Full stack." | yes | release |
+| "It's okay. I'm looking for Some new jobs" | no | keep |
+| "I work in with uh software. development so" | no | keep |
+| "…Waiting for the answer." | yes | release |
+| "…So I don't know." | yes | release |
+| "No, I don't try it just yet." | yes | release |
+| "…about um Uh checking." | yes | release |
+| "That's good. I been watching some digits." | yes | release |
+
+  The rule was right on 9 of 9. It was read on whole turns, not on the segment Smart Turn saw at each pause, so a full stop on a segment cut by a word search remains unmeasured. The engineer chose a 1.0 s release, since the 3 s merge (AC-9) repairs a wrong release when you go on, and the log label lets you count those cases.
+- **Repeat requests.** For "Sorry, can you repeat that more slowly?", the 4B with this prompt retold the learner's own news and asked a new question. Gemini restated the question in 1 of 4 runs. Asking again is a request for the same words, slower, so the bot now replays the last reply verbatim at 0.75x without calling the model. The engineer chose that over a model call with an extra instruction (which could fail the same way) and over leaving it to the prompt.
