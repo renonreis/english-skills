@@ -77,5 +77,17 @@ Dark only is your choice for now; semantic token names keep the light theme a va
 ## Evidence: audio levels in the current client
 
 - `@pipecat-ai/client-js` exposes `clientUserAudioLevel` and `clientBotAudioLevel` (the older `localAudioLevel` and `remoteAudioLevel` are deprecated aliases).
-- `SmallWebRTCTransport` computes the bot level from the remote track itself, but forwards the local level only from its media manager's events. The app replaced Daily's media manager with the offline `LocalMicManager` (spec 0001), which emits no level, so the user level must be measured in `LocalMicManager`.
+- Corrected 2026-12-08: `SmallWebRTCTransport` does not measure either level itself. In `@pipecat-ai/small-webrtc-transport` 1.11.4 the only code that calls `onRemoteAudioLevel` (which becomes `ClientBotAudioLevel`) is Daily's media manager (`_handleRemoteAudioLevel`, fed by a `WavStreamPlayer` interval), and the local level likewise comes only from Daily's manager. The app replaced Daily's manager with the offline `LocalMicManager` (spec 0001), which emits neither, so both levels must be measured in `LocalMicManager`. The first build wired `ClientBotAudioLevel` as this spec first said, and the speaking wave stayed at its 0.05 floor.
+- The transport receives the bot's audio in `pc.ontrack`, keeps it in a private map, and reports it only through `onTrackStarted(track)` with no participant (again on every unmute). `SmallWebRTCTransport.tracks()` returns `mediaManager.tracks()`, so `pc.tracks().bot` holds a track only when the media manager fills it. `PipecatClientAudio` finds the bot's audio from `TrackStarted` by `!participant?.local`.
 - The bot's RTVI observer sends `bot-output` messages by default (`bot_output_enabled: True`) and leaves the server side audio level messages off.
+
+## Amendment 2026-12-08: where the tutor's voice level comes from
+
+The first build showed that `ClientBotAudioLevel` never fires with `LocalMicManager` (see the evidence above), so the speaking wave failed AC-5. Options weighed:
+
+1. **Measure the bot's remote track in the window, in `LocalMicManager` (chosen).** Take the track from `RTVIEvent.TrackStarted`, put a second `AnalyserNode` on it in the `AudioContext` the mic meter already owns, and read it with the same `levelFromSamples`. Pros: no bot change, no extra traffic, one context and one lifetime for both meters, and the two levels share a scale, so the wave looks the same for you and the tutor. Cons: it trusts WKWebView to feed a remote WebRTC track into Web Audio (WebKit has supported this for years; `verify.md` checks it).
+2. **The bot sends its own output level as an RTVI server message (runner up).** Pros: independent of the browser's Web Audio. Cons: bot code and a message stream at about 20 Hz, and the level runs ahead of the audio by the jitter buffer, so the wave would lead the voice. Kept as the fallback if option 1 ever reads silence.
+3. **Put Daily's media manager back.** Rejected: it downloads a script from the web, which breaks the offline rule and the CSP (spec 0001).
+4. **Read `pc.tracks().bot.audio`.** Not a source on its own: the transport delegates `tracks()` to the media manager, which only knows the bot track once the window hands it over. `LocalMicManager.tracks()` now returns it as `bot.audio` after `meterBotTrack`, so the Pipecat contract holds, but the event is what delivers it.
+5. **A fixed amplitude while speaking.** Rejected: AC-5 asks the wave to follow the tutor's voice level, and a fixed wave cannot show the pauses between sentences.
+

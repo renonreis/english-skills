@@ -1,6 +1,6 @@
 # 0003. Dark window design system on Triquetra tokens, with a live voice wave
 
-**Date**: 2026-12-07 (live states aligned with spec 0002 on 2026-12-08)
+**Date**: 2026-12-07 (live states aligned with spec 0002 on 2026-12-08; the tutor's level now measured from its remote track, 2026-12-08)
 **Status**: In Progress
 
 ## Summary
@@ -84,19 +84,19 @@ any ─(BotStartedSpeaking)─▶ speaking
 |---|---|---|
 | Bot `GET /health` | `status`, `missing`, `fix` | Starting, Ready, Setup needed rows and command |
 | Pipecat client | `UserStartedSpeaking`, `UserStoppedSpeaking`, `BotStartedSpeaking`, `BotStoppedSpeaking` | voice state |
-| Pipecat client | `ClientBotAudioLevel` | VoiceWave amplitude while the tutor speaks (stored in a ref, not state) |
+| Pipecat client | `TrackStarted` (an audio track whose participant is not local: the bot's remote track) | handed to `LocalMicManager.meterBotTrack(track)` for the tutor's level (see Value sourcing); `ClientBotAudioLevel` is not used |
 | Pipecat client | `BotOutput` (`text`, `spoken`) | tutor caption |
 | Pipecat client | `ServerMessage` `echo_suspected`, `echo_test_result` | echo notices |
 | Pipecat client | `ServerMessage` `turn_held` and `turn_resumed` (spec 0002) | entering and leaving the still listening state |
-| `LocalMicManager` | new: `micLevel(): number` | your microphone level (see Value sourcing) |
+| `LocalMicManager` | new: `micLevel(): number`, `meterBotTrack(track: MediaStreamTrack): void`, `botLevel(): number`; `tracks()` also returns the metered track as `bot.audio` | your microphone level and the tutor's voice level, both 0 to 1 (see Value sourcing) |
 
 **Value sourcing**:
 
 | Action | Value produced / displayed | Source |
 |---|---|---|
 | Live | your mic level for the wave | `LocalMicManager.micLevel()`: an `AudioContext` with an `AnalyserNode` (fftSize 1024) fed by a `MediaStreamAudioSourceNode` on the stream the manager already holds (no second `getUserMedia`). Each call takes the RMS of the time domain samples, converts it to dB, and maps −60 dB..0 dB to 0..1, clamped. The context is created and `resume()`d inside the Start click's call chain (WKWebView starts it suspended) and closed when the manager releases its stream; a second connect reuses or recreates it, never stacks two. `ClientUserAudioLevel` is not used: the transport only forwards the level Daily's media manager reports, and the offline manager replaced Daily's. |
-| Live | the tutor's voice level | `ClientBotAudioLevel`, measured by `SmallWebRTCTransport` on the remote track, kept in a ref |
-| Live | which level the wave reads | listening and held read `micLevel()`, speaking reads the bot level ref, your turn and thinking read 0 |
+| Live | the tutor's voice level | `LocalMicManager.botLevel()`: the same measure as `micLevel()` (an `AnalyserNode`, fftSize 1024, RMS to dB through the shared `levelFromSamples`, −60 dB..0 dB mapped to 0..1, clamped), on a second `MediaStreamAudioSourceNode` in the same `AudioContext`, fed by `new MediaStream([track])` of the bot's remote audio track. **Where the track comes from**: the client's `RTVIEvent.TrackStarted`, for a track with `kind === "audio"` whose `participant?.local` is not true (SmallWebRTC passes the remote track with no participant; this is the same rule `PipecatClientAudio` uses to find the bot's audio). The window's handler, inside the session guard, calls `manager.meterBotTrack(track)`. `pc.tracks().bot` is not a source: `SmallWebRTCTransport.tracks()` returns its media manager's tracks, and only Daily's manager fills `bot`. **When the graph lives**: `meterBotTrack` builds the source node on the first such event, in the context the Start click already created and resumed. `TrackStarted` fires again on every unmute of the same track, so a call with the track already metered does nothing; a different track (a reconnect) disconnects the old source and meters the new one. `TrackStopped` (the track mutes between replies) changes nothing; the level simply reads silence. The analyser is never connected to `destination`, since `PipecatClientAudio` already plays the voice. `disconnect()` disconnects the node, drops the track, and closes the context along with the mic graph, so `botLevel()` reads 0 after Stop, Disconnected, or Tutor stopped, and also before the track arrives. `ClientBotAudioLevel` is not used: in `@pipecat-ai/small-webrtc-transport` 1.11.4 only Daily's media manager reports it, and the offline manager replaced Daily's. |
+| Live | which level the wave reads | listening and held read `micLevel()`, speaking reads `botLevel()`, your turn and thinking read 0; neither level passes through React state |
 | Live | the voice state | the client events plus `turn_held` and `turn_resumed`, per the voice state machine in Feature design |
 | Live | the caption text | `BotOutput` events with `spoken: true` (sentence aggregates; the bot's RTVI observer sends them by default), trimmed and joined with one space; reset rule in AC-7 |
 | Live | the session clock | window clock since `connect()` resolved, ticking once a second, `mm:ss` then `h:mm:ss` past 59:59, stopped by AC-11 |
@@ -150,7 +150,7 @@ Skateboard: first the tokens and one screen people see every time (Ready), then 
 
 1. Add `app/src/styles/tokens.css` (Triquetra dark values plus the `es-` layer, from Paper's CSS token export), bundle the two variable fonts with `@font-face`, set the no inline rule for fonts in `vite.config.ts`, import the styles in `main.tsx`, and delete the skeleton rules in `App.css`, satisfies **AC-2**, **AC-3**
 2. Build `TalkButton` and `StatusPill`, and the window shell (header, scrolling stage, pinned actions); redraw Starting, Ready, and Connecting with them; add the Space and Esc handler and the focus rule, satisfies **AC-1**, **AC-4**, **AC-12**
-3. Add `siriwave@2.4.0` and `VoiceWave` (StrictMode safe cleanup, resize, Reduce motion); give `LocalMicManager` its `micLevel()`; wire the live states (your turn, listening, still listening, thinking, speaking, with `turn_held` and `turn_resumed`), the bot level ref, the session clock, and the reset on Stop, satisfies **AC-1**, **AC-5**, **AC-6**, **AC-11**, **AC-12**
+3. Add `siriwave@2.4.0` and `VoiceWave` (StrictMode safe cleanup, resize, Reduce motion); give `LocalMicManager` its `micLevel()`, `meterBotTrack()`, and `botLevel()` (the bot's remote track from `RTVIEvent.TrackStarted`, per Value sourcing); wire the live states (your turn, listening, still listening, thinking, speaking, with `turn_held` and `turn_resumed`), the speaking wave on `botLevel()`, the session clock, and the reset on Stop, satisfies **AC-1**, **AC-5**, **AC-6**, **AC-11**, **AC-12**
 4. Build `TranscriptBubble` and wire the tutor caption from `BotOutput`; build `Notice` and wire Setup needed (rows, Copy), Microphone blocked, Tutor stopped (Copy of the log path), Disconnected, and the three echo notices with the running clock, satisfies **AC-1**, **AC-7**, **AC-8**, **AC-9**, **AC-11**
 5. Add the live region and accessible names, then run `uvx pre-commit run --all-files` and walk `verify.md` in the built debug app, satisfies **AC-10** and closes **AC-1**
 
@@ -168,13 +168,16 @@ Skateboard: first the tokens and one screen people see every time (Ready), then 
 - The app's tokens are a copy of Triquetra's in the Paper file and in `tokens.css`; a Triquetra change does not flow in by itself.
 - `held` depends on spec 0002 sending `turn_held`; until 0002 is built the window simply never enters it.
 - The caption shows the reply as the bot reports it spoken; if Phonon reports text ahead of the audio, the caption runs slightly early.
+- The tutor's level is measured from the received stream, before the speakers: it follows the voice even with the volume at 0, and it runs a few milliseconds ahead of what you hear (the audio element's output latency), which the eye does not notice.
+- If WKWebView ever fed silence to a `MediaStreamAudioSourceNode` on a remote WebRTC track, the speaking wave would sit at its floor again. The fallback is the runner up in `rationale.md` (the bot sends its own output level as a server message), which touches the bot.
 
 **Neutral**:
-- `LocalMicManager` gains a small Web Audio graph; it closes it with the stream.
+- `LocalMicManager` gains a small Web Audio graph with two analysers (your microphone and the tutor's remote track) in one `AudioContext`; it closes both with the stream.
 - `App.tsx` splits into the shell plus the five components; the `Phase` logic stays.
 
 ## Follow-up
 
+- [ ] Remove the `ClientBotAudioLevel` listener and the `botLevel` ref from `App.tsx` when `/develop` wires `botLevel()` (built on 2026-12-08 against the old source, which never fires with `LocalMicManager`).
 - [ ] Light theme: add the `prefers-color-scheme: light` values from Triquetra's light tokens and design each component in Paper's light mode (deferred by your choice, 2026-12-07).
 - [ ] If spec 0002 changes `turn_held` or its event rules during its review, update the voice state machine here to match.
 - [ ] Agent Skills and MCP for siriwave: searched on 2026-12-07, none found. Nothing to install or record.

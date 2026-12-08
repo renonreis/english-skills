@@ -8,6 +8,7 @@ _Steps derived from spec 0003 acceptance criteria. `/check verify` runs these in
 - [ ] At Ready press Space without clicking anything → Connecting, then live; press Esc → Ready; hold Space down for 2 s at Ready → exactly one start → AC-4
 - [ ] Tab through every state with buttons → each button gets the 2 px focus ring 3 px outside it, in reading order; while Starting press Space → nothing starts → AC-4
 - [ ] Talk: at your turn the wave rests in gray; speak → the wave turns white and gray and grows with your voice (louder voice, taller wave); stop talking → Thinking (dim blue, low and slow, TUTOR · Thinking); the tutor answers → the wave turns blue and moves with its voice, the label reads TUTOR → AC-5
+- [ ] Ask the tutor something that needs a long answer and watch the wave while it speaks → it grows on loud words and falls to its floor in the pauses between sentences, never a flat line at the floor for the whole reply; turn the Mac's output volume to 0 during a reply → the wave keeps moving (it measures the received track, not the speakers); press Stop, then Start and talk again → the wave still follows the tutor on the second talk → AC-5
 - [ ] Say "I want to go to the" and pause → Still listening (dimmed wave that still moves with your voice, YOU · Still listening); go on and finish → listening, then Thinking after you stop; talk over the tutor → listening at once, no interrupted screen, and the caption stops growing → AC-5, AC-7
 - [ ] While the tutor speaks → its caption grows at 20 px; when it stops and you speak → the same caption stays, muted; the next reply replaces it; Stop → the caption is gone → AC-7
 - [ ] System Settings › Accessibility › Display › Reduce motion on, then talk → the wave changes color with each state but never moves; turn Reduce motion off while live → the wave starts moving without a restart → AC-6
@@ -26,5 +27,6 @@ _Steps derived from spec 0003 acceptance criteria. `/check verify` runs these in
 ## Commands
 - [ ] `grep -rnE "#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(|oklch\(|color-mix\(" app/src --include=*.css --include=*.ts --include=*.tsx` → hits only in `app/src/styles/tokens.css` → AC-2
 - [ ] After `pnpm tauri build --debug`, `ls app/dist/assets/*.woff2` → both font files are there, and `grep -c "data:font" app/dist/assets/*.css` → 0 → AC-3
+- [ ] `grep -rn "ClientBotAudioLevel" app/src` → no hits (the tutor's level comes from `LocalMicManager.botLevel()`) → AC-5
 - [ ] `grep '"siriwave"' app/package.json` → `"siriwave": "2.4.0"` (exact, no caret) → Configuration required
 - [ ] `uvx pre-commit run --all-files` → passes (Biome and `tsc --noEmit` clean) → AC-2
