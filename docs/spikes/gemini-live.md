@@ -1,6 +1,6 @@
 # Spike: Gemini Live as the tutor's conversation loop
 
-**Date**: 2026-12-08 · **Branch**: `spike/gemini-live` (throwaway, never merged) · **Owner**: `/architect`
+**Date**: 2026-12-08 · **Branch**: `spike/gemini-live` (throwaway, never merged) · **Owner**: `/architect` · **Status**: closed, decision below
 
 Question: should the tutor move its conversation loop to Google's Gemini Live API, keep the local stack, or go hybrid (local by default, Gemini Live as the deferred "Optional cloud model" in `docs/scope/scope.md`)?
 
@@ -154,6 +154,15 @@ If the engineer, after listening, still finds Gemini easier to understand than P
 
 **Next workflow step**: the engineer's listening check (about 5 minutes, the files above). If Gemini wins it, run `/architect` for a hybrid spec under the existing "Optional cloud model" scope item. A `/scope` replan is not needed, because local stays the default and the offline promise holds. If Phonon wins, close this spike and take the two lessons into feature 5 (spec 0002): pause tolerance without a held turn tail, and the "repeat your last question in simpler words" behavior.
 
+## Decision
+
+2026-12-08, the engineer: after the listening check (Gemini `Kore` replies against Phonon `Hadley` at 0.85x), **Phonon is clearer**. So:
+- **Stay local.** No pivot and no hybrid now. The offline promise and the AGENTS.md "Local only" rule stand.
+- The scope item "Optional cloud model" stays deferred. This spike is its evidence if it comes back: Gemini Live only as an opt-in paid mode, with compression, and with the Pipecat 4.x gating fixed.
+- Two lessons go to feature 5 (spec 0002), whose session owns that spec:
+  - Pause tolerance without a held turn tail: Gemini did not cut in during 1.5 s and 2.0 s pauses, and still answered 1.1 s after the end.
+  - "Repeat that more slowly" should ask the last question again in fewer, simpler words.
+
 ## Not tested
 
 - Real voice, real mic, real echo: all audio was synthetic Kokoro played as a perfect mic.
@@ -163,6 +172,6 @@ If the engineer, after listening, still finds Gemini easier to understand than P
 
 ## Needs your OK
 
-- A listening check: Gemini `run4-Kore/reply03.wav` and `reply08.wav` against `listening-test/C-phonon-Hadley-x0.85.wav`.
+- ~~A listening check~~: done 2026-12-08, Phonon is clearer (see Decision).
 - Any paid tier test (it spends money).
 - The key file `~/.config/english-skills/gemini-spike.env` is mode 644. Run `chmod 600` on it, or delete it when the spike closes.
