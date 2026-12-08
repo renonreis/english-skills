@@ -25,8 +25,6 @@ import {
   captionOnSpoken,
   captionOnUserSpeech,
   EMPTY_CAPTION,
-  echoProgress,
-  formatEchoClock,
   formatSessionClock,
   nextVoice,
   type Voice,
@@ -34,7 +32,7 @@ import {
   waveModeFor,
 } from "./live";
 import { LocalMicManager } from "./localMedia";
-import { CheckIcon, HeadphonesIcon, WarningIcon } from "./ui/icons";
+import { HeadphonesIcon, WarningIcon } from "./ui/icons";
 import { Notice } from "./ui/Notice";
 import { StatusPill, type Tone } from "./ui/StatusPill";
 import { TalkButton } from "./ui/TalkButton";
@@ -52,27 +50,31 @@ type Phase =
   | { kind: "live" }
   | { kind: "disconnected" };
 
-/** An echo notice; it stays until the next Start, Stop, Disconnected, or echo message (AC-9). */
-type Echo =
-  | { kind: "running"; since: number }
-  | { kind: "passed" }
-  | { kind: "failed"; starts: number }
-  | { kind: "suspected" };
-
-// One line per item /health reports missing (spec 0001, value sourcing: health).
+// One line per item /health reports missing (spec 0004, Window).
 const MISSING_TEXT: Record<string, string> = {
-  ollama: "Ollama is not installed.",
-  ollama_server: "The tutor's Ollama server did not start.",
-  stt_model: "The speech recognition model is not downloaded.",
-  model: "The chat model is not installed.",
-  tts_model: "The tutor's voice model is not downloaded.",
-  tts_speech: "This Ollama cannot speak with the tutor's voice.",
+  gemini_key: "Your Gemini API key is not set.",
+  gemini_key_invalid: "Google rejected your Gemini API key.",
+  internet: "Gemini is not reachable. Check your internet connection.",
+  gemini_down: "Gemini is not answering right now. It will retry by itself.",
+  gemini_model: "This Gemini model is not available to your key.",
+  gemini_quota: "You reached a Gemini free tier limit. Wait a minute.",
+  keychain: "The Keychain could not be read.",
 };
 
 const missingLine = (code: string) => MISSING_TEXT[code] ?? `Missing: ${code}.`;
 
-// These do not recover by themselves: they need the app opened again.
-const needsReopen = (health: Health) => health.missing.some((m) => m === "ollama_server" || m === "tts_speech");
+// These do not recover by themselves: they need the app opened again (spec 0004, Window).
+const needsReopen = (health: Health) => health.missing.some((m) => m === "gemini_model" || m === "keychain");
+
+// Why Gemini ended a talk, by the bot's `engine_error` code (spec 0004, Window); shown on Disconnected.
+const ENGINE_ERROR_TEXT: Record<string, string> = {
+  gemini_quota: "The talk ended: you reached a Gemini free tier limit. Wait a minute, then press Start.",
+  gemini_key_invalid: "The talk ended: Google rejected your API key. Run scripts/setup --key.",
+  internet: "The talk ended: the connection to Gemini was lost. Check your internet, then press Start.",
+  gemini_error: "The talk ended: Gemini closed the session. Press Start to try again.",
+};
+
+const engineErrorLine = (code: string) => ENGINE_ERROR_TEXT[code] ?? ENGINE_ERROR_TEXT.gemini_error;
 
 const COUNT_WORDS = ["", "One thing is", "Two things are", "Three things are", "Four things are", "Five things are"];
 const missingTitle = (n: number) => `${COUNT_WORDS[n] ?? `${n} things are`} missing`;
@@ -92,23 +94,17 @@ const VOICE_BLOCK: Record<Voice, Block> = {
   speaking: { label: "Tutor", title: "Speaking", line: "Talk over it any time to cut in.", tutor: true },
 };
 
-const ECHO_BLOCK: Block = {
-  label: "Echo test",
-  title: "Stay quiet",
-  line: "A clip plays. The tutor listens for itself.",
-};
-
-function blockFor(phase: Phase, voice: Voice, echo: Echo | null): Block {
+function blockFor(phase: Phase, voice: Voice): Block {
   switch (phase.kind) {
     case "starting":
-      return { label: "Setup", title: "Getting ready", line: "Loading the models. The first start can take a minute." };
+      return { label: "Setup", title: "Getting ready", line: "Checking your Gemini key and connection." };
     case "connecting":
-      return { label: "Free talk", title: "Connecting", line: "Opening the line to the tutor on this Mac." };
+      return { label: "Free talk", title: "Connecting", line: "Opening the line to the tutor." };
     case "ready":
       return {
         label: "Free talk",
         title: "Ready when you are",
-        line: "Press Start and say hello. Everything runs on this Mac.",
+        line: "Press Start and say hello. Free tier: Google may use what you say to improve its products.",
       };
     case "missing":
       return {
@@ -131,7 +127,7 @@ function blockFor(phase: Phase, voice: Voice, echo: Echo | null): Block {
         line: "The tutor is still running. Press Start to talk again.",
       };
     case "live":
-      return echo?.kind === "running" ? ECHO_BLOCK : VOICE_BLOCK[voice];
+      return VOICE_BLOCK[voice];
   }
 }
 
@@ -156,46 +152,10 @@ function pillFor(phase: Phase, clock: string): { tone: Tone; label: string } {
   }
 }
 
-function echoNotice(echo: Echo, now: number): ReactNode {
-  switch (echo.kind) {
-    case "running":
-      return (
-        <Notice
-          tone="informative"
-          title="Echo test · stay quiet"
-          clock={formatEchoClock(now - echo.since)}
-          progress={echoProgress(now - echo.since)}
-        />
-      );
-    case "passed":
-      return (
-        <Notice
-          tone="positive"
-          icon={<CheckIcon />}
-          title="Echo test passed"
-          body="The tutor did not hear itself. Speakers are fine."
-        />
-      );
-    case "failed":
-      return (
-        <Notice
-          tone="warning"
-          icon={<WarningIcon />}
-          title={`Echo test failed · ${echo.starts} false start${echo.starts === 1 ? "" : "s"}`}
-          body="The tutor heard itself. Use headphones."
-        />
-      );
-    case "suspected":
-      return (
-        <Notice
-          tone="informative"
-          icon={<HeadphonesIcon />}
-          title="The tutor may be hearing itself"
-          body="Use headphones, or run the echo test."
-        />
-      );
-  }
-}
+/** Shown on `echo_suspected`; it stays until the next Start, Stop, or Disconnected (AC-9). */
+const ECHO_NOTICE = (
+  <Notice tone="informative" icon={<HeadphonesIcon />} title="The tutor may be hearing itself" body="Use headphones." />
+);
 
 const silent = () => 0;
 
@@ -204,7 +164,9 @@ export default function App() {
   const [phase, setPhase] = useState<Phase>({ kind: "starting" });
   const [voice, setVoice] = useState<Voice>("your-turn");
   const [caption, setCaption] = useState<Caption>(EMPTY_CAPTION);
-  const [echo, setEcho] = useState<Echo | null>(null);
+  const [echoSuspected, setEchoSuspected] = useState(false);
+  // The last `engine_error` code of this talk; Disconnected shows its line until the next Start (AC-9).
+  const [engineError, setEngineError] = useState<string | null>(null);
   const [liveSince, setLiveSince] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [client, setClient] = useState<PipecatClient | null>(null);
@@ -214,7 +176,7 @@ export default function App() {
   const mic = useRef<LocalMicManager | null>(null);
   const level = useRef<() => number>(silent);
   const talkButton = useRef<HTMLButtonElement>(null);
-  const echoButton = useRef<HTMLButtonElement>(null);
+  const restartButton = useRef<HTMLButtonElement>(null);
   // The Space keydown the window acted on; its keyup must not press the focused TalkButton a second time.
   const swallowSpaceUp = useRef(false);
 
@@ -233,7 +195,7 @@ export default function App() {
     session.current++;
     setVoice("your-turn");
     setCaption(EMPTY_CAPTION);
-    setEcho(null);
+    setEchoSuspected(false);
     setLiveSince(null);
     level.current = silent;
   }, []);
@@ -270,7 +232,12 @@ export default function App() {
     return () => clearInterval(timer);
   }, [info, polling]);
 
-  // One tick a second drives the session clock and the echo test clock.
+  // Tutor stopped's Restart button takes focus when it appears (AC-4).
+  useEffect(() => {
+    if (phase.kind === "failed") restartButton.current?.focus();
+  }, [phase.kind]);
+
+  // One tick a second drives the session clock.
   const ticking = liveSince !== null;
   useEffect(() => {
     if (!ticking) return;
@@ -292,6 +259,7 @@ export default function App() {
     }
     console.info("Microphone settings", JSON.stringify(probe));
     resetLive();
+    setEngineError(null);
     const current = session.current;
     const live =
       <A extends unknown[]>(fn: (...args: A) => void) =>
@@ -344,14 +312,11 @@ export default function App() {
     );
     pc.on(
       RTVIEvent.ServerMessage,
-      live((data: { type?: string; vad_starts?: number }) => {
+      live((data: { type?: string; code?: string }) => {
         if (data.type === "turn_held") setVoice((v) => nextVoice(v, "turn-held"));
         else if (data.type === "turn_resumed") setVoice((v) => nextVoice(v, "turn-resumed"));
-        else if (data.type === "echo_suspected") setEcho((e) => (e?.kind === "running" ? e : { kind: "suspected" }));
-        else if (data.type === "echo_test_result") {
-          const starts = data.vad_starts ?? 0;
-          setEcho(starts === 0 ? { kind: "passed" } : { kind: "failed", starts });
-        }
+        else if (data.type === "echo_suspected") setEchoSuspected(true);
+        else if (data.type === "engine_error") setEngineError(data.code ?? "gemini_error");
       }),
     );
     setClient(pc);
@@ -385,13 +350,6 @@ export default function App() {
     setClient(null);
     mic.current = null;
     boot(await restartBot());
-  };
-
-  const echoTest = () => {
-    if (document.activeElement === echoButton.current) talkButton.current?.focus();
-    setEcho({ kind: "running", since: Date.now() });
-    setNow(Date.now());
-    client?.sendClientMessage("echo_test");
   };
 
   // Space starts or stops from anywhere, once per press; Esc stops a live talk (AC-4).
@@ -433,7 +391,7 @@ export default function App() {
   }, []);
 
   const isLive = phase.kind === "live";
-  const block = blockFor(phase, voice, echo);
+  const block = blockFor(phase, voice);
   const pill = pillFor(phase, liveSince === null ? "00:00" : formatSessionClock(now - liveSince));
   const showWave = ["starting", "connecting", "ready", "disconnected", "live"].includes(phase.kind);
   const waveDim = phase.kind === "starting" || phase.kind === "connecting" || phase.kind === "disconnected";
@@ -442,11 +400,18 @@ export default function App() {
   if (phase.kind === "missing") {
     const reopen = needsReopen(phase.health);
     const help = reopen ? "Then quit and open the app again." : "This screen recovers by itself once it finishes.";
+    const noFixTitle = !reopen
+      ? "This screen recovers by itself"
+      : phase.health.missing.includes("gemini_model")
+        ? "Edit gemini_model in config.toml, then quit and open the app again."
+        : "Quit and open the app again";
     stageNotice = phase.health.fix ? (
       <Notice tone="warning" title="Run this in a terminal" command={phase.health.fix} body={help} />
     ) : (
-      <Notice tone="warning" title={reopen ? "Quit and open the app again" : "This screen recovers by itself"} />
+      <Notice tone="warning" title={noFixTitle} />
     );
+  } else if (phase.kind === "disconnected" && engineError) {
+    stageNotice = <Notice tone="warning" icon={<WarningIcon />} title={engineErrorLine(engineError)} />;
   } else if (phase.kind === "mic-blocked") {
     stageNotice = (
       <Notice
@@ -473,7 +438,7 @@ export default function App() {
       <header className="es-header">
         <div className="es-brand">
           <span className="es-app-name">English Skills</span>
-          <span className="es-tag">{isLive ? "free talk" : "offline"}</span>
+          <span className="es-tag">free talk</span>
         </div>
         <StatusPill tone={pill.tone} label={pill.label} />
       </header>
@@ -498,7 +463,7 @@ export default function App() {
             {caption.text && (
               <TranscriptBubble speaker="tutor" text={caption.text} muted={captionMuted(caption, voice)} />
             )}
-            {echo && echoNotice(echo, now)}
+            {echoSuspected && ECHO_NOTICE}
           </section>
         )}
         {phase.kind === "missing" && (
@@ -523,7 +488,7 @@ export default function App() {
             Try again
           </button>
         ) : phase.kind === "failed" ? (
-          <button type="button" className="es-button es-primary es-talk" onClick={restart}>
+          <button ref={restartButton} type="button" className="es-button es-primary es-talk" onClick={restart}>
             Restart the tutor
           </button>
         ) : (
@@ -534,11 +499,6 @@ export default function App() {
             label={phase.kind === "connecting" ? "Connecting…" : undefined}
             onPress={isLive ? stop : start}
           />
-        )}
-        {isLive && echo?.kind !== "running" && (
-          <button ref={echoButton} type="button" className="es-button es-ghost" onClick={echoTest}>
-            Echo test
-          </button>
         )}
       </footer>
 

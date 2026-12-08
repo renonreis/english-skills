@@ -58,18 +58,6 @@ export function formatSessionClock(ms: number): string {
   return h > 0 ? `${h}:${pad2(m)}:${pad2(s)}` : `${pad2(m)}:${pad2(s)}`;
 }
 
-/** Echo test clock: m:ss from 0:00, counting on past 0:30 until the result (AC-9). */
-export function formatEchoClock(ms: number): string {
-  const total = Math.max(0, Math.floor(ms / 1000));
-  return `${Math.floor(total / 60)}:${pad2(total % 60)}`;
-}
-
-/** The echo test clip's nominal length, the length the bot's ECHO_TEST_TEXT aims for. */
-export const ECHO_TEST_NOMINAL_MS = 30_000;
-
-/** How full the echo test bar is: fills over 30 s, then stays full until the result. */
-export const echoProgress = (elapsedMs: number) => Math.min(1, Math.max(0, elapsedMs / ECHO_TEST_NOMINAL_MS));
-
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
 
 /** RMS of time domain samples mapped from -60 dB..0 dB to 0..1, clamped (spec 0003, Value sourcing: mic level). */
