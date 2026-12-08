@@ -57,7 +57,7 @@ A compact window look: type, color, spacing, the start and stop control, a clear
 - [ ] Build it: `/develop design system & UI foundation`
   - [x] Tokens and bundled fonts (AC-2, AC-3)
   - [x] Window shell, TalkButton, StatusPill, keyboard and focus (AC-1, AC-4, AC-12)
-  - [ ] VoiceWave, mic level, live states, and the reset (AC-5, AC-6, AC-11): built; the tutor's voice level source is owed (`ClientBotAudioLevel` never fires with `LocalMicManager`)
+  - [x] VoiceWave, mic level, live states, and the reset (AC-5, AC-6, AC-11)
   - [x] Caption, notices, setup, microphone, failure, and echo states (AC-7, AC-8, AC-9)
   - [ ] Accessibility and the full verify walk (AC-10, AC-1)
 - [ ] Verify it: `/check verify design system & UI foundation`

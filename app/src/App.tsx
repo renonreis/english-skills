@@ -212,7 +212,6 @@ export default function App() {
   // Bumped on every Start, Stop, Disconnected, and failure: events from an older talk change nothing (AC-11).
   const session = useRef(0);
   const mic = useRef<LocalMicManager | null>(null);
-  const botLevel = useRef(0);
   const level = useRef<() => number>(silent);
   const talkButton = useRef<HTMLButtonElement>(null);
   const echoButton = useRef<HTMLButtonElement>(null);
@@ -225,7 +224,7 @@ export default function App() {
       voice === "listening" || voice === "held"
         ? () => mic.current?.micLevel() ?? 0
         : voice === "speaking"
-          ? () => botLevel.current
+          ? () => mic.current?.botLevel() ?? 0
           : silent;
   }, [voice]);
 
@@ -236,7 +235,6 @@ export default function App() {
     setCaption(EMPTY_CAPTION);
     setEcho(null);
     setLiveSince(null);
-    botLevel.current = 0;
     level.current = silent;
   }, []);
 
@@ -324,10 +322,11 @@ export default function App() {
     pc.on(RTVIEvent.UserStoppedSpeaking, onVoice("user-stopped"));
     pc.on(RTVIEvent.BotStartedSpeaking, onVoice("bot-started"));
     pc.on(RTVIEvent.BotStoppedSpeaking, onVoice("bot-stopped"));
+    // The bot's remote audio track: the tutor's level is measured on it (spec 0003, Value sourcing).
     pc.on(
-      RTVIEvent.ClientBotAudioLevel,
-      live((value: number) => {
-        botLevel.current = value;
+      RTVIEvent.TrackStarted,
+      live((track: MediaStreamTrack, participant?: { local?: boolean }) => {
+        if (track.kind === "audio" && !participant?.local) manager.meterBotTrack(track);
       }),
     );
     pc.on(

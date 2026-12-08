@@ -8,9 +8,11 @@
 // The bot's voice arrives as a remote WebRTC track and is played by
 // PipecatClientAudio, so there is no player here.
 //
-// It also measures your microphone level for the voice wave (spec 0003,
-// Value sourcing): a small Web Audio graph on the stream it already holds,
-// so there is no second getUserMedia.
+// It also measures the two voice levels the wave follows (spec 0003, Value
+// sourcing): your microphone, on the stream it already holds (no second
+// getUserMedia), and the tutor, on the bot's remote track the window hands
+// it. SmallWebRTCTransport only reports the bot's level through Daily's
+// manager, so this one measures it itself. Neither graph plays any sound.
 
 import { levelFromSamples } from "./live";
 
@@ -38,6 +40,10 @@ export class LocalMicManager {
   private _analyser: AnalyserNode | null = null;
   private _source: MediaStreamAudioSourceNode | null = null;
   private _samples = new Float32Array(1024);
+  private _botTrack: MediaStreamTrack | null = null;
+  private _botSource: MediaStreamAudioSourceNode | null = null;
+  private _botAnalyser: AnalyserNode | null = null;
+  private _botSamples = new Float32Array(1024);
 
   readonly supportsScreenShare = false;
   readonly mediaSupport = { mic: true, cam: false, screenShare: false };
@@ -79,6 +85,10 @@ export class LocalMicManager {
     this._source?.disconnect();
     this._source = null;
     this._analyser = null;
+    this._botSource?.disconnect();
+    this._botSource = null;
+    this._botAnalyser = null;
+    this._botTrack = null;
     const audio = this._audio;
     this._audio = null;
     await audio?.close().catch(() => {});
@@ -99,6 +109,30 @@ export class LocalMicManager {
     if (!this._analyser) return 0;
     this._analyser.getFloatTimeDomainData(this._samples);
     return levelFromSamples(this._samples);
+  }
+
+  /**
+   * Meter the bot's remote audio track for botLevel(). The same track again
+   * (TrackStarted fires on every unmute) does nothing; a new track, after a
+   * reconnect, replaces the old one.
+   */
+  meterBotTrack(track: MediaStreamTrack) {
+    if (track === this._botTrack) return;
+    this.primeAudio();
+    const audio = this._audio as AudioContext;
+    this._botSource?.disconnect();
+    this._botTrack = track;
+    this._botAnalyser = audio.createAnalyser();
+    this._botAnalyser.fftSize = this._botSamples.length;
+    this._botSource = audio.createMediaStreamSource(new MediaStream([track]));
+    this._botSource.connect(this._botAnalyser);
+  }
+
+  /** The tutor's voice level, 0 to 1, measured like micLevel(); 0 before its track arrives and after Stop. */
+  botLevel(): number {
+    if (!this._botAnalyser) return 0;
+    this._botAnalyser.getFloatTimeDomainData(this._botSamples);
+    return levelFromSamples(this._botSamples);
   }
 
   private _listen(stream: MediaStream) {
@@ -158,6 +192,9 @@ export class LocalMicManager {
   }
 
   tracks() {
-    return { local: { audio: this._stream?.getAudioTracks()[0] } };
+    return {
+      local: { audio: this._stream?.getAudioTracks()[0] },
+      bot: { audio: this._botTrack ?? undefined },
+    };
   }
 }
