@@ -53,18 +53,18 @@ missing ──────┘              failed      disconnected ─(Start)�
 (mic denied on Start) ─▶ mic-blocked ─(Try again)─▶ connecting
 ```
 
-Inside `live`, the voice state (spec 0002 decides the tutor's behavior and sends `turn_held`; this spec decides how the window reads the events):
+Inside `live`, the voice state (spec 0002 decides the tutor's behavior and sends `turn_held` and `turn_resumed`; this spec decides how the window reads the events):
 
 ```
 your-turn ─(UserStartedSpeaking)─▶ listening ─(turn_held)─▶ held
-held ─(UserStartedSpeaking)─▶ listening
+held ─(turn_resumed)─▶ listening
 listening, held ─(UserStoppedSpeaking)─▶ thinking
 thinking ─(BotStartedSpeaking)─▶ speaking ─(BotStoppedSpeaking)─▶ your-turn
 thinking, speaking ─(UserStartedSpeaking)─▶ listening   (you cut in: the tutor stops, per spec 0001 barge in)
 any ─(BotStartedSpeaking)─▶ speaking
 ```
 
-`UserStoppedSpeaking` is the end of your turn (after Smart Turn and any hold), so it starts `thinking`. `turn_held` is the RTVI server message `{"type": "turn_held", "reason": "smart_turn" | "open_ending"}`; the window shows the same cue for both reasons and ignores the reason. It has no end message: the hold ends at the next `UserStartedSpeaking` or `UserStoppedSpeaking`. If the client does not get `UserStartedSpeaking` when you go on inside a held turn, `held` lasts until the turn ends, and the dimmed wave still moves with your voice, so it never looks frozen. `thinking` that gets no `BotStartedSpeaking` stays until you speak or Stop. The last event wins on overlap.
+`UserStoppedSpeaking` is the end of your turn (after Smart Turn and any hold), so it starts `thinking`. `turn_held` is the RTVI server message `{"type": "turn_held", "reason": "smart_turn" | "open_ending"}`; the window shows the same cue for both reasons and ignores the reason. `{"type": "turn_resumed"}` comes at your first voice start inside that hold (once per hold; a new hold in the same turn sends `turn_held` again), because Pipecat sends `UserStartedSpeaking` only once per turn. A hold that ends on the wait sends nothing more: `UserStoppedSpeaking` ends it. If `turn_resumed` never arrives, `held` lasts until the turn ends, and the dimmed wave still moves with your voice, so it never looks frozen. `thinking` that gets no `BotStartedSpeaking` stays until you speak or Stop. The last event wins on overlap.
 
 **Components** (in `app/src/ui/`, one file each, props typed, no state outside React):
 
@@ -87,8 +87,7 @@ any ─(BotStartedSpeaking)─▶ speaking
 | Pipecat client | `ClientBotAudioLevel` | VoiceWave amplitude while the tutor speaks (stored in a ref, not state) |
 | Pipecat client | `BotOutput` (`text`, `spoken`) | tutor caption |
 | Pipecat client | `ServerMessage` `echo_suspected`, `echo_test_result` | echo notices |
-| Pipecat client | `ServerMessage` `turn_held` (spec 0002) | the still listening state |
-| Pipecat client | `UserStartedSpeaking`, `UserStoppedSpeaking`, `BotStartedSpeaking`, `BotStoppedSpeaking` | the voice state machine |
+| Pipecat client | `ServerMessage` `turn_held` and `turn_resumed` (spec 0002) | entering and leaving the still listening state |
 | `LocalMicManager` | new: `micLevel(): number` | your microphone level (see Value sourcing) |
 
 **Value sourcing**:
@@ -98,7 +97,7 @@ any ─(BotStartedSpeaking)─▶ speaking
 | Live | your mic level for the wave | `LocalMicManager.micLevel()`: an `AudioContext` with an `AnalyserNode` (fftSize 1024) fed by a `MediaStreamAudioSourceNode` on the stream the manager already holds (no second `getUserMedia`). Each call takes the RMS of the time domain samples, converts it to dB, and maps −60 dB..0 dB to 0..1, clamped. The context is created and `resume()`d inside the Start click's call chain (WKWebView starts it suspended) and closed when the manager releases its stream; a second connect reuses or recreates it, never stacks two. `ClientUserAudioLevel` is not used: the transport only forwards the level Daily's media manager reports, and the offline manager replaced Daily's. |
 | Live | the tutor's voice level | `ClientBotAudioLevel`, measured by `SmallWebRTCTransport` on the remote track, kept in a ref |
 | Live | which level the wave reads | listening and held read `micLevel()`, speaking reads the bot level ref, your turn and thinking read 0 |
-| Live | the voice state | the client events and `turn_held`, per the voice state machine in Feature design |
+| Live | the voice state | the client events plus `turn_held` and `turn_resumed`, per the voice state machine in Feature design |
 | Live | the caption text | `BotOutput` events with `spoken: true` (sentence aggregates; the bot's RTVI observer sends them by default), trimmed and joined with one space; reset rule in AC-7 |
 | Live | the session clock | window clock since `connect()` resolved, ticking once a second, `mm:ss` then `h:mm:ss` past 59:59, stopped by AC-11 |
 | Copy | the copied text | `/health.fix` (Setup needed) or `BotInfo.log_path` (Tutor stopped) |
@@ -151,7 +150,7 @@ Skateboard: first the tokens and one screen people see every time (Ready), then 
 
 1. Add `app/src/styles/tokens.css` (Triquetra dark values plus the `es-` layer, from Paper's CSS token export), bundle the two variable fonts with `@font-face`, set the no inline rule for fonts in `vite.config.ts`, import the styles in `main.tsx`, and delete the skeleton rules in `App.css`, satisfies **AC-2**, **AC-3**
 2. Build `TalkButton` and `StatusPill`, and the window shell (header, scrolling stage, pinned actions); redraw Starting, Ready, and Connecting with them; add the Space and Esc handler and the focus rule, satisfies **AC-1**, **AC-4**, **AC-12**
-3. Add `siriwave@2.4.0` and `VoiceWave` (StrictMode safe cleanup, resize, Reduce motion); give `LocalMicManager` its `micLevel()`; wire the live states (your turn, listening, still listening, thinking, speaking, with `turn_held`), the bot level ref, the session clock, and the reset on Stop, satisfies **AC-1**, **AC-5**, **AC-6**, **AC-11**, **AC-12**
+3. Add `siriwave@2.4.0` and `VoiceWave` (StrictMode safe cleanup, resize, Reduce motion); give `LocalMicManager` its `micLevel()`; wire the live states (your turn, listening, still listening, thinking, speaking, with `turn_held` and `turn_resumed`), the bot level ref, the session clock, and the reset on Stop, satisfies **AC-1**, **AC-5**, **AC-6**, **AC-11**, **AC-12**
 4. Build `TranscriptBubble` and wire the tutor caption from `BotOutput`; build `Notice` and wire Setup needed (rows, Copy), Microphone blocked, Tutor stopped (Copy of the log path), Disconnected, and the three echo notices with the running clock, satisfies **AC-1**, **AC-7**, **AC-8**, **AC-9**, **AC-11**
 5. Add the live region and accessible names, then run `uvx pre-commit run --all-files` and walk `verify.md` in the built debug app, satisfies **AC-10** and closes **AC-1**
 

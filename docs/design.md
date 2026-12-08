@@ -89,7 +89,7 @@ Every state uses the same frame, so nothing jumps: header (English Skills, a mon
 
 The header tag is separate from the state label: `offline` outside a talk, `free talk` during one (feature 7 puts the scenario there).
 
-Feature 5 owns the tutor's behavior (spec 0002). Its one signal for the window is `turn_held`: when the tutor waits for you to finish a sentence, the window shows **Still listening**. After your turn ends the window shows **Thinking** until the tutor starts to speak. When you talk over the tutor it simply stops and the window goes back to listening: there is no interrupted screen (the Paper artboard stays only as a record).
+Feature 5 owns the tutor's behavior (spec 0002). It sends the window two signals: `turn_held` when the tutor waits for you to finish a sentence (the window shows **Still listening**) and `turn_resumed` when you go on (back to listening). After your turn ends the window shows **Thinking** until the tutor starts to speak. When you talk over the tutor it simply stops and the window goes back to listening: there is no interrupted screen (the Paper artboard stays only as a record).
 
 ## Interaction
 
