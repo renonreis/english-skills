@@ -1,6 +1,6 @@
 # Scope: English Skills (live voice tutor)
 
-A small macOS app, for you only, where you talk out loud with an English tutor that answers by voice in real time, fully local and offline. It corrects you by recasting your sentence the right way inside its reply, so the conversation keeps flowing.
+A small macOS app, for you only, where you talk out loud with an English tutor that answers by voice in real time. The conversation runs on Google's Gemini Live in the cloud, so it needs the internet. It corrects you by recasting your sentence the right way inside its reply, so the conversation keeps flowing.
 
 **Build approach:** Skateboard (ship the smallest usable tutor first, then grow it release by release).
 **Workflow:** Alpha (after `/develop`, run `/check verify` on the real app: live audio only proves itself when you talk to it). `/architect` is the recommended first stop for a feature with a real decision, but skippable when you already know the build. Any feature can carry its own tag (e.g. `· Beta`) to do more or less.
@@ -8,13 +8,21 @@ A small macOS app, for you only, where you talk out loud with an English tutor t
 
 _These are recommendations to keep your build orderly, not requirements. Skip anything that does not fit: if you already know how to build a feature, use `/develop` and skip `/architect`. You decide when a feature is `done`._
 
-**Direction you already chose (to confirm in the stack spec):** a local voice pipeline service (Pipecat style: voice activity and end of turn detection, speech to text, a local chat model behind an OpenAI compatible server, text to speech, barge in, speaking from the first clause) behind a thin desktop window whose web view owns the microphone and speaker, so echo cancellation comes for free. Inspired by the live mode of `PurpleDoubleD/locally-uncensored`, which is AGPL: reuse the same open libraries and ideas, never copy its code.
+**Direction (pivot, 2026-12-08):** the tutor's conversation moves to Google's Gemini Live API (`gemini-4-live`): one cloud model hears you, answers, and speaks. It sits behind the same thin desktop window, whose web view owns the microphone and speaker, so echo cancellation comes for free. You chose it after a spike and after talking to it in the app ([#17](https://github.com/renonreis/english-skills/pull/17), [#19](https://github.com/renonreis/english-skills/pull/19)). The decisions:
+- **Gemini only**: the local pipeline (Parakeet, Qwen, Phonon on a private Ollama) is removed, and the app does not work offline.
+- **Free tier for now**:
+  - Google may use what you say to improve its products, and human reviewers may read it.
+  - Long sessions hit the free tier limits after about 10 to 16 minutes.
+  - A paid tier is deferred.
+
+Spec 0001 records the local stack this replaces.
 
 ## At a glance
 
 | # | Feature | Phase | Status |
 |---|---------|-------|--------|
 | 1 | Stack & architecture | Foundation | in-progress |
+| 10 | Gemini Live engine | Foundation | in-progress |
 | 2 | Coding standards & tooling | Foundation | done |
 | 3 | Data model | Foundation | planned |
 | 4 | Design system & UI foundation | Foundation | in-progress |
@@ -38,6 +46,27 @@ Decide the local voice pipeline, the window shell, how the two talk, which local
   - [x] 2.5 s wait in the config, `.env.example`, the summary docstring, and check case 1
 - [ ] Verify it: `/check verify stack & architecture`
 Spec [0001](../specs/0001-stack-architecture/index.md) · code in `bot/`, `app/`, `scripts/`
+
+The Gemini pivot (2026-12-08) replaces this feature's local speech and chat models; feature 10 owns that change. The window, the bot process, its health check, and the WebRTC link stay. The local latency and memory checks in this verify no longer apply.
+
+### 10. Gemini Live engine · in-progress · Beta
+Replace the local voice pipeline with Gemini Live (`gemini-4-live`), behind the same window, microphone, and echo cancellation. It covers:
+- the API key you provide;
+- plain errors when Google is unreachable or a free tier limit is hit;
+- removing the local models from setup.
+
+It runs at Beta because it brings a secret, an outside service, and limits that can end a session.
+**Done when:** Start talks to Gemini Live with your key, read from a place you set and never logged. Without a key, without the internet, or at a free tier limit, the window says so plainly with the fix. Setup no longer downloads local models, and the app keeps no local speech or chat model.
+- [x] Design it (spec): `/architect gemini live engine`
+- [ ] Build it: `/develop gemini live engine`
+  - [ ] A talk on Gemini, keyed from the Keychain (AC-1, AC-2, AC-7, AC-8)
+  - [ ] Setup and the app shell: Keychain step, config.toml, Rust spawn (AC-2, AC-12)
+  - [ ] Health and failures: model check, error codes, Disconnected reason, echo notice, window copy (AC-3, AC-4, AC-5, AC-6, AC-11, AC-14)
+  - [ ] Remove the local engine: Ollama, Parakeet, Phonon, Smart Turn, their deps (AC-12)
+  - [ ] Turn log and the `say` probe (AC-9, AC-10, AC-13)
+- [ ] Verify it: `/check verify gemini live engine`
+- [ ] Test it: `/test gemini live engine`
+Spec [0004](../specs/0004-gemini-live-engine/index.md) · code in `bot/`, `app/`, `scripts/`
 
 ### 2. Coding standards & tooling · done
 Capture conventions from the real scaffolded project, then install lint, format, and pre-commit for both the pipeline code and the window code.
@@ -65,17 +94,19 @@ Spec [0003](../specs/0003-design-system-ui-foundation/index.md) · design in Pap
 
 ## Release 1: Smallest usable tutor
 
-### 5. Live tutor conversation · in-progress
-Press start, talk in English, and the tutor answers by voice. You can cut in while it speaks and it stops. It keeps the conversation going and recasts your mistakes naturally inside its reply. This slice is the walking skeleton.
-**Done when:** you hold a spoken conversation of at least 10 turns fully offline; the tutor starts speaking within the spec's latency target; speaking over it stops it within a moment; it does not hear its own voice through the speakers; at least one of your mistakes per few turns comes back recast correctly; the app tells you plainly when a model or the pipeline is not ready.
-- [x] Design it (spec): `/architect live tutor conversation`
-- [ ] Build it: `/develop live tutor conversation`
-  - [ ] Sam you can understand: prompt and chat settings, Hadley at 0.85x with the time stretch, `Tutor said` log (AC-1, AC-3 to AC-7, AC-12)
-  - [ ] Sam that waits for your whole sentence: open ending wait, early cut in merge, `turn_held` and `turn_resumed` (AC-8, AC-9, AC-11)
-  - [ ] Sam that remembers the whole session: 8192 token context and the history trim (AC-10)
-  - [ ] Chat check probe: `scripts/probe/chat_check` (AC-3 to AC-5, AC-7)
-- [ ] Verify it: `/check verify live tutor conversation`
-Spec [0002](../specs/0002-live-tutor-conversation/index.md)
+### 5. Live tutor conversation · needs a decision
+Press start, talk in English, and the tutor answers by voice. You can cut in while it speaks and it stops. It keeps the conversation going and recasts your mistakes naturally inside its reply. This slice is the walking skeleton, now on Gemini Live (feature 10).
+**Done when:**
+- You hold a spoken conversation of at least 10 turns.
+- The tutor starts speaking within the spec's latency target.
+- Speaking over it stops it within a moment, and a pause in the middle of your sentence does not cut you off.
+- It does not hear its own voice through the speakers.
+- At least one of your mistakes per few turns comes back recast correctly.
+- Its speech is slow and clear enough for you to follow.
+- The app tells you plainly when Gemini is not reachable or a session limit is near.
+- [ ] Design it (spec): `/architect live tutor conversation`
+
+Redesign for Gemini Live (pivot, 2026-12-08): spec [0002](../specs/0002-live-tutor-conversation/index.md) was designed for the local pipeline and none of it was built. `/architect` writes the Gemini design, marks 0002 superseded, and carries over what still holds (the `persona_v4` prompt, recasts, repeating the last question in simpler words).
 
 ## Release 2: See what was said
 
@@ -111,9 +142,10 @@ Out of scope for the current build pass, kept so the plan stays honest.
 - **Push to talk**: hold a key to speak instead of hands free turn detection
 - **Progress over time**: track recurring mistakes and level across sessions · needs a decision
 - **Pronunciation feedback**: score or comment on how you pronounce words · needs a decision
-- **Optional cloud model**: point the tutor at a stronger hosted model when you want · needs a decision
+- **Paid Gemini tier**: billing with a monthly cap, so your voice is not used to train Google's models and sessions can run longer with context compression (modeled at USD 5 to 13 an hour, not confirmed on an invoice) · needs a decision
+- **Offline mode**: the local pipeline (Parakeet, Qwen, Phonon) removed in the Gemini pivot; spec 0001 and the spikes keep how it worked
 - **Light theme**: a light window from Triquetra's light tokens (from spec 0003)
-- **Packaged app for others**: a signed, installable app bundle with models included · needs a decision
+- **Packaged app for others**: a signed, installable app bundle, where each person brings their own Gemini key · needs a decision
 
 ## Legend
 

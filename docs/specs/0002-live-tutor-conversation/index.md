@@ -1,11 +1,11 @@
 # 0002. A tutor you can understand who follows what you said
 
-**Date**: 2026-12-07
-**Status**: Proposed
+**Date**: 2026-12-07 (update 2026-12-08, from the Gemini Live spike: a held turn whose words end in a full stop is released after 1.0 s; a repeat request replays Sam's last reply word for word at 0.75x)
+**Status**: Superseded by [0004](../0004-gemini-live-engine/index.md) (2026-12-08: the conversation moved to Gemini Live; feature 5's next design carries over `persona_v4`, recasts, and asking the last question again in simpler words)
 
 ## Summary
 
-After using the app, you found Sam hard to understand, the replies generic, and the tutor answering half sentences. This spec fixes the conversation on the stack spec 0001 already runs, without a bigger model: Sam speaks with an American Phonon voice (Hadley) slowed to 0.85x, follows a new prompt that keeps replies short, specific, and starting with your sentence said back correctly, and the bot stops answering fragments (it waits when your words end open, and joins your words when you cut in right after Sam starts). Every behavior below names where it comes from and the measurement behind it; nothing is kept between sessions yet, but the prompt and history are built so features 3, 7, 8, and 9 can plug in later.
+After using the app, you found Sam hard to understand, the replies generic, and the tutor answering half sentences. This spec fixes the conversation on the stack spec 0001 already runs, without a bigger model: Sam speaks with an American Phonon voice (Hadley) slowed to 0.85x, follows a new prompt that keeps replies short, specific, and starting with your sentence said back correctly, and the bot stops answering fragments (it waits when your words end open, and joins your words when you cut in right after Sam starts). It also stops making you wait 3 s when your sentence was clearly finished, and when you ask Sam to repeat, Sam says the same words again, slower. Every behavior below names where it comes from and the measurement behind it; nothing is kept between sessions yet, but the prompt and history are built so features 3, 7, 8, and 9 can plug in later.
 
 ## Requirements
 
@@ -22,11 +22,12 @@ After using the app, you found Sam hard to understand, the replies generic, and 
 - **AC-4 (follows you)**: In a 10 turn voice session, at least 8 of 10 replies repeat a content word from your previous turn (a word of 4 letters or more, not in `STOP_WORDS`, compared lowercase; the chat check applies the same rule to its synthetic sessions and reports the share). When you ask Sam something, Sam answers it before asking anything.
 - **AC-5 (recasts)**: Chat check: in each of 3 runs over spec 0001's 10 seeded mistakes, at least 6 replies carry the correct form, and no reply says "correct", "mistake", "grammar", or "recast". Voice session: of the turns where you made a mistake, at least one in three comes back recast (feature 5's done when).
 - **AC-6 (misheard words)**: When a heard word does not fit (a name or rare word turned into a similar sounding one), Sam either guesses from the conversation or asks about that one word in a short question; Sam never recasts it as your mistake.
-- **AC-7 (repeat)**: When you say "can you repeat?" or "I don't understand", Sam says the last question again in fewer and simpler words (at most 12), not a new topic. The chat check runs two repeat requests and checks the 12 word limit; AC-6 stays a manual check.
+- **AC-7 (repeat)**: When your turn is a repeat request (`is_repeat_request()`: "can you repeat?", "say that again", "I don't understand", "pardon?", at most 10 words), Sam says "Sure." and then the last reply word for word at 0.75x, without calling the chat model, so it starts at once. With no earlier reply to repeat (or one you cut before any text), the turn goes to the chat model as usual, whose prompt still says to restate the last question in fewer words. AC-6 stays a manual check.
 - **AC-8 (open ending)**: When a turn's last words end open ("I'm looking for", "The", "because"), the bot waits as for a held turn (up to `SMART_TURN_STOP_SECS` of silence) instead of answering at once. If you go on, Sam answers the whole sentence once; if you stay quiet, Sam answers after the wait. The log line reads `Turn timing (held, open ending):`.
 - **AC-9 (early cut in)**: When you start speaking within 3 s of Sam starting a reply, Sam stops (barge in, as today), Sam's cut reply is removed from the history, and your two turns reach the chat model as one user message. The bot logs `Merged a continuation: "<joined text>"`.
 - **AC-10 (history)**: The whole session stays in the chat model's context. The private Ollama runs with an 8192 token context; past 6000 estimated tokens the oldest exchanges are dropped first, and the instructions never. A 30 minute session never fails on context length.
 - **AC-11 (held cue signal)**: When a turn is held (Smart Turn judged it unfinished, or AC-8's open ending), the bot sends the window the app message `{"type": "turn_held", "reason": "smart_turn" | "open_ending"}` at the moment the wait starts, and `{"type": "turn_resumed"}` at the first VAD start inside that hold (you go on), so feature 4 can show a "still listening" cue. A held turn that ends on the wait sends no extra message: the client's `UserStoppedSpeaking` ends it. This spec adds no window UI.
+- **AC-13 (early release)**: When Smart Turn judges a turn unfinished but its last transcript ends in `.`, `?` or `!` and does not end open (`ends_closed()`), the bot ends the turn after `HELD_RELEASE_SECS` (1.0 s) of silence instead of `SMART_TURN_STOP_SECS` (2.5 s). The log line reads `Turn timing (held, released):`. If you were only looking for a word and go on as Sam starts, AC-9 joins your words.
 - **AC-12 (log)**: Each reply writes one line `Tutor said: "<text>"`, with ` (interrupted)` before the colon when you cut in, so a session can be read back as a dialogue. A reply cut before any text writes no line.
 
 ## Decision
@@ -49,6 +50,8 @@ The tutor's behavior comes from five named sources: the instructions (`tutor_ins
 | Model | unchanged: `qwen3.5:4b-q4_K_M`, `reasoning_effort: "none"` | the 9B was measured and fails the budget (rationale) |
 | How it uses earlier turns | the session's whole `LLMContext`, shaped before each chat call by `shape_history()` | 8192 token server context; trim past 6000 estimated tokens (characters / 4), oldest exchange first, the opener pair never; the instructions (about 700 tokens) sit outside `context.messages` |
 | Fragments | `ends_open(text)` (open ending wait) and `merge_continuation()` (early cut in) | open word list below; cut in window `EARLY_CUT_IN_SECS = 3.0` |
+| Finished sentence held by Smart Turn | `ends_closed(text)` (early release) | `HELD_RELEASE_SECS = 1.0`; on the 9 held turns of your 2026-12-03 log, 7 finished ones end in `.`/`?`/`!` and would be released, the 2 cut ones have no full stop and keep the 2.5 s wait |
+| Repeat requests | `is_repeat_request(text)` and the `ContextShaper` replay | "Sure." plus the last reply, verbatim, at `REPEAT_SPEED = 0.75`; no chat call |
 | Misheard words | the prompt's speech recognition section | guess from context, else ask about that one word |
 | Voice | `TTS_ENGINE=phonon`, `TTS_MODEL=phonon:latest`, `TTS_VOICE=Hadley`, `TTS_SPEED=0.85` | Kokoro (`af_heart`) stays the fallback and honors `TTS_SPEED` too |
 | Opening line | unchanged: the user message "Greet me in one short sentence and ask how my day is going." added at client ready | feature 7 replaces it per scenario |
@@ -93,7 +96,11 @@ The measured version asked "did you say marketing people?" as its example; the b
 - `decision_scheduled`: true while `_holding`, so the user aggregator's 5 s stop timeout does not end the turn under the timer.
 - `_reset()`: cancel any task and clear the three fields, then call the parent.
 
-The `turn_resumed` message (below) is sent by the same strategy from its VAD start hook when a hold of either reason is open. `TurnTimer` keeps its own Smart Turn held label as today and adds `open ending` when the turn's last heard segment satisfies `ends_open()` and Smart Turn did not hold it.
+**Early release rule** (`ends_closed(text: str) -> bool`, pure, in `tutor.py`): true when the stripped text ends in `.`, `?` or `!` and `ends_open(text)` is false. Parakeet punctuates each segment, and in your log the held turns that were really cut ("I'm looking for Some new jobs", "software. development so") had no final stop.
+
+**Early release in the strategy** (same `OpenEndingTurnStopStrategy`, which now holds both transcript rules): when `_complete` is `False` (Smart Turn holds) and the turn's last transcript satisfies `ends_closed()`, checked both when the prediction lands and when a transcript lands afterwards (Parakeet's text comes about 0.15 s after the VAD stop), it starts a release task that sleeps `HELD_RELEASE_SECS` minus the time since the VAD stop and then calls the parent's `report_user_turn_stopped()`. The same VAD start hook cancels it (you went on), `decision_scheduled` is true while it runs, and `_reset()` clears it. `turn_held` (`smart_turn`) is still sent when the hold starts, so the window cue shows for that second. Measured risk: whether Parakeet puts a full stop on a segment cut by a pause to find a word was never measured per segment; the AC-9 merge is the safety net, and `TurnTimer` labels these turns so you can count them.
+
+The `turn_resumed` message (below) is sent by the same strategy from its VAD start hook when a hold of either reason is open. `TurnTimer` keeps its own Smart Turn held label as today and adds `open ending` when the turn's last heard segment satisfies `ends_open()` and Smart Turn did not hold it, or `released` when Smart Turn held it and the segment satisfies `ends_closed()`.
 
 **Context layout** (Pipecat 1.17, verified): the instructions live in `OLLamaLLMService.Settings.system_instruction`, not in `context.messages`. `context.messages[0]` is the opener user message, `[1]` Sam's greeting, then your turns and Sam's replies. An interrupted reply is added to the context (with the text spoken so far) before `on_assistant_turn_stopped` fires, and a reply cut before any text adds no message.
 
@@ -103,7 +110,9 @@ The `turn_resumed` message (below) is sent by the same strategy from its VAD sta
 
 **History rule** (`shape_history(messages, budget_tokens=6000) -> messages`, pure, in `tutor.py`): estimated tokens = total characters of all message contents / 4. While over budget, drop the oldest exchange after the opener pair: the user message at index 2 and the assistant message after it, together, so an assistant message never comes first after the opener. Never drop the opener pair or the last user message. With the instructions (about 700 tokens) and `max_tokens` 80, 6000 leaves about 1400 tokens of headroom in 8192.
 
-**`ContextShaper`** (`pipeline.py`, thin `FrameProcessor` between the user aggregator and the chat service): on each `LLMContextFrame`, applies `merge_continuation` (when `merge_next` is set, then clears it) and then `shape_history`, through `context.set_messages()`, and passes the frame on. It reads the flag and `cut_index` from the session; it holds no other state.
+**Repeat rule** (`is_repeat_request(text: str) -> bool`, pure, in `tutor.py`): true when the text has at most 10 words and, lowercased, contains one of `REPEAT_PHRASES` = `repeat`, `say that again`, `say it again`, `again please`, `more slowly`, `slower`, `didn't understand`, `don't understand`, `did not understand`, `do not understand`, `can't understand`, `cannot understand`, `pardon`, `come again`, `what did you say`; or is exactly `sorry?`, `what?`, or `sorry, what?` (punctuation and case ignored). `last_reply(messages) -> str | None`, pure: the content of the last assistant message after the opener pair, or the greeting at index 1, or `None`.
+
+**`ContextShaper`** (`pipeline.py`, thin `FrameProcessor` between the user aggregator and the chat service): on each `LLMContextFrame`, first checks the repeat rule: when the last user message satisfies `is_repeat_request()` and `last_reply()` is not `None`, it does not pass the frame to the chat service; it pushes a `RateOverrideFrame(REPEAT_SPEED)` (a bot owned control frame, defined in `speech.py`) and then `TTSSpeakFrame("Sure. " + reply, append_to_context=True)`, so the repeat is spoken and recorded as Sam's reply. Both voice services apply a `RateOverrideFrame` to the next utterance only (Phonon: the stretch rate; Kokoro: its `speed` setting for that call), then go back to `TTS_SPEED`. Otherwise it applies `merge_continuation` (when `merge_next` is set, then clears it) and then `shape_history`, through `context.set_messages()`, and passes the frame on. It reads the flag and `cut_index` from the session; it holds no other state.
 
 **Phonon time stretch** (`stretch(pcm: np.ndarray, rate: float) -> np.ndarray`, pure, in a new `bot/src/tutor_bot/audio.py`): WSOLA (overlap and add of 40 ms Hann windowed frames at a 20 ms output hop, each frame aligned to the previous one by cross correlation within plus or minus 10 ms), on 16 bit mono 24 kHz PCM, returning `len / rate` samples, with a 5 ms linear fade in and fade out so chunk joins do not click. `PhononTTSService.run_tts` reads each chunk's whole streamed body when `rate < 1`, stretches it, then pushes the audio frames; at 1.0 it streams as today. Measured: a whole 6 word chunk arrives 0.063 to 0.068 s (median) after its first byte, at most 0.145 s, and the stretch takes 3 to 9 ms.
 
@@ -127,6 +136,8 @@ The hold ends when you speak again (`turn_resumed`) or when the turn ends (the c
 | Chat call | context window of the server | `OLLAMA_CONTEXT_LENGTH=8192` added to `SERVER_ENV` in `ollama_server.py` (the OpenAI endpoint takes no `num_ctx`); measured: KV cache 256 MB against 128 MB at 4096 |
 | Speak | voice | `TTS_VOICE`, default per engine in `TTS_DEFAULTS` (`Hadley` for Phonon, `af_heart` for Kokoro); `scripts/setup` writes it to `config.toml` |
 | Speak | speed | `TTS_SPEED` (default 0.85, accepted 0.7 to 1.0, checked in `config.load()`); Phonon: `stretch(pcm, speed)`; Kokoro: `EarlyKokoroTTSService.Settings(speed=...)`. Not in `config.toml`: the default is right for both engines; set the env var to try another rate |
+| Early release | the last transcript, the release wait | the strategy's last transcript text; `HELD_RELEASE_SECS = 1.0` in `tutor.py` (a constant: change it with the measurement) |
+| Repeat | the words to say again, their speed | `last_reply(context.messages)`; `REPEAT_SPEED = 0.75` in `tutor.py` |
 | Open ending wait | the last transcript, the wait | the strategy's last `TranscriptionFrame` text of the turn; `smart_turn_stop_secs` from config |
 | Early cut in | reply start, cut in time | `BotStartedSpeakingFrame` time and the `on_assistant_turn_stopped` call time, both `time.monotonic()` |
 | `Tutor said` line | reply text, interrupted | `AssistantTurnStoppedMessage.content` and `.interrupted` |
@@ -138,7 +149,8 @@ The hold ends when you speak again (`turn_resumed`) or when the turn ends (the c
 **Key invariants**:
 - The instructions are the first message of every chat call; no trim removes them.
 - The chat model never sees two user messages in a row after an early cut in, and never sees a reply you cut within 3 s.
-- A turn is held at most once by the open ending rule and never longer than `smart_turn_stop_secs` after your last word.
+- A turn is held at most once by the open ending rule and never longer than `smart_turn_stop_secs` after your last word; an early release never waits longer than Smart Turn would have.
+- A repeat request with a reply to repeat never reaches the chat model.
 - Nothing is written to disk besides the log (Release 1 keeps nothing, feature 3).
 
 **Security model**: unchanged from spec 0001 (local only, loopback, spawn token). The log now also holds Sam's replies, next to the `heard` text it already holds; it stays in `~/Library/Logs/english-skills/`. The chat check uses synthetic text only, since the repository is public.
@@ -150,6 +162,8 @@ The hold ends when you speak again (`turn_resumed`) or when the turn ends (the c
 **Critical test scenarios**:
 - Happy path: a 10 turn voice session with a few real mistakes, read back from the log, shows short replies on your words and recasts, verifies **AC-3**, **AC-4**, **AC-5**, **AC-12**
 - Fragment: say "I'm looking for", pause about 1.5 s, finish the sentence; one reply answers the whole sentence and the line says `held, open ending`, verifies **AC-8**, **AC-11**
+- Finished but held: say a finished sentence Smart Turn tends to hold ("No, I don't try it just yet."); Sam answers about 1 s after your last word and the line says `held, released`, verifies **AC-13**
+- Repeat: say "Sorry, can you repeat that?"; Sam says "Sure." and the same words as before, slower, with no chat call in the log, verifies **AC-7**
 - Cut in: say a short half sentence, then go on as Sam starts; Sam stops, and the next reply answers both parts, verifies **AC-9**
 - Budget: probe and voice session within spec 0001's budget and memory ceiling with the slowed voice, verifies **AC-1**, **AC-2**
 - Pure logic in pytest: `ends_open`, `merge_continuation`, `shape_history`, `content_words`, `tutor_instructions`, `stretch` length and fades, `TTS_SPEED` range, verifies **AC-1**, **AC-4**, **AC-8**, **AC-9**, **AC-10**
@@ -168,12 +182,14 @@ Skateboard: the first milestone alone already gives you a clearer, more specific
    1. `ends_open()` and `OPEN_WORDS`; `OpenEndingTurnStopStrategy`; the `held, open ending` label in `TurnTimer` (it applies `ends_open()` to the turn's last heard segment when the turn was not held by Smart Turn), satisfies **AC-8**
    2. `merge_continuation()`, the early cut in flag, the `Merged a continuation` log line, satisfies **AC-9**
    3. `turn_held` app message for both reasons and `turn_resumed`, satisfies **AC-11**
-   4. pytest for `ends_open`, `merge_continuation` (cut message dropped by index, nothing dropped when `cut_index` is `None`, the opener pair never joined), and `content_words`, satisfies **AC-4**, **AC-8**, **AC-9**
+   4. `ends_closed()`, `HELD_RELEASE_SECS`, the early release in the strategy, the `held, released` label, satisfies **AC-13**
+   5. `is_repeat_request()`, `last_reply()`, `REPEAT_SPEED`, `RateOverrideFrame` in both voice services, the repeat branch of `ContextShaper`, satisfies **AC-7**
+   6. pytest for `ends_open`, `ends_closed`, `is_repeat_request`, `last_reply`, `merge_continuation` (cut message dropped by index, nothing dropped when `cut_index` is `None`, the opener pair never joined), and `content_words`, satisfies **AC-4**, **AC-7**, **AC-8**, **AC-9**, **AC-13**
 3. **Sam that remembers the whole session** (history)
    1. `OLLAMA_CONTEXT_LENGTH=8192` in `SERVER_ENV`; `shape_history()`; `ContextShaper` in the pipeline, satisfies **AC-10**
    2. pytest for `shape_history` (opener pair kept, oldest exchange dropped whole, last user kept, no assistant message right after the opener), satisfies **AC-10**
 4. **Chat check probe**
-   1. `scripts/probe/chat_check` (a shell wrapper like `run`) and `chat_check.py`: starts a temporary private Ollama through `tutor_bot.ollama_server` with the bot's settings, runs the 10 seeded mistakes 3 times, 2 repeat requests, and the 4 synthetic sessions through `tutor_instructions()` with the real chat settings, and prints `recasts per run`, `meta talk`, `words median/max`, `questions per reply` (sentences ending in `?`), `repeat words`, `follows previous turn` (the AC-4 share), and `first text median/max`; exits non zero when AC-3, AC-5, or the AC-7 word limit fails, satisfies **AC-3**, **AC-4**, **AC-5**, **AC-7**
+   1. `scripts/probe/chat_check` (a shell wrapper like `run`) and `chat_check.py`: starts a temporary private Ollama through `tutor_bot.ollama_server` with the bot's settings, runs the 10 seeded mistakes 3 times and the 4 synthetic sessions through `tutor_instructions()` with the real chat settings, and prints `recasts per run`, `meta talk`, `words median/max`, `questions per reply` (sentences ending in `?`), `follows previous turn` (the AC-4 share), and `first text median/max`; exits non zero when AC-3 or AC-5 fails, satisfies **AC-3**, **AC-4**, **AC-5**
    2. Add the command to the `AGENTS.md` commands list through `/sync`, not by hand
 
 ## Consequences
@@ -187,6 +203,8 @@ Skateboard: the first milestone alone already gives you a clearer, more specific
 
 **Negative / tradeoffs**:
 - Recasts reach 6 or 7 of 10, not the 8 of 10 spec 0001 hoped for; the 4B spots the mistake 9 of 10 times (measured with a hidden fix line) but does not always weave it into the reply.
+- The early release trusts Parakeet's full stop: if a pause to find a word ever gets one, Sam answers after 1.0 s and only the 3 s merge repairs it; the `held, released` count in the log shows how often.
+- A repeat says the same words, not simpler ones; if the words were the problem, you ask again and the chat model rephrases only when you say something other than a repeat request.
 - A sentence that really ends on an open word ("I don't know, so") now waits up to 2.5 s for a reply, and the rule misses open sentences that stop on a noun.
 - The 3 s cut in window also merges a deliberate quick "no, wait", which is usually what you meant anyway.
 - Slowing Phonon means each chunk plays only once fully generated: about 0.07 s more before the first word (at most 0.15 s measured).
