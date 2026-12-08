@@ -18,7 +18,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 2 | Coding standards & tooling | Foundation | done |
 | 3 | Data model | Foundation | planned |
 | 4 | Design system & UI foundation | Foundation | in-progress |
-| 5 | Live tutor conversation | Release 1 | planned |
+| 5 | Live tutor conversation | Release 1 | in-progress |
 | 6 | Live transcript | Release 2 | planned |
 | 7 | Practice scenarios | Release 3 | planned |
 | 8 | End of session feedback | Release 4 | planned |
@@ -65,10 +65,17 @@ Spec [0003](../specs/0003-design-system-ui-foundation/index.md) · design in Pap
 
 ## Release 1: Smallest usable tutor
 
-### 5. Live tutor conversation · needs a decision
+### 5. Live tutor conversation · in-progress
 Press start, talk in English, and the tutor answers by voice. You can cut in while it speaks and it stops. It keeps the conversation going and recasts your mistakes naturally inside its reply. This slice is the walking skeleton.
 **Done when:** you hold a spoken conversation of at least 10 turns fully offline; the tutor starts speaking within the spec's latency target; speaking over it stops it within a moment; it does not hear its own voice through the speakers; at least one of your mistakes per few turns comes back recast correctly; the app tells you plainly when a model or the pipeline is not ready.
-- [ ] Design it (spec): `/architect live tutor conversation`
+- [x] Design it (spec): `/architect live tutor conversation`
+- [ ] Build it: `/develop live tutor conversation`
+  - [ ] Sam you can understand: prompt and chat settings, Hadley at 0.85x with the time stretch, `Tutor said` log (AC-1, AC-3 to AC-7, AC-12)
+  - [ ] Sam that waits for your whole sentence: open ending wait, early cut in merge, `turn_held` and `turn_resumed` (AC-8, AC-9, AC-11)
+  - [ ] Sam that remembers the whole session: 8192 token context and the history trim (AC-10)
+  - [ ] Chat check probe: `scripts/probe/chat_check` (AC-3 to AC-5, AC-7)
+- [ ] Verify it: `/check verify live tutor conversation`
+Spec [0002](../specs/0002-live-tutor-conversation/index.md)
 
 ## Release 2: See what was said
 
