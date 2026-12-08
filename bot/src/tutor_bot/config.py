@@ -5,7 +5,8 @@ that matches bot/models.md and spec 0001.
 """
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from pathlib import Path
 
 # GGUF build: its llama.cpp runner can turn the prompt cache off (spec 0001, memory fix).
 DEFAULT_LLM_MODEL = "qwen3.5:4b-q4_K_M"
@@ -33,6 +34,11 @@ TTS_DEFAULTS: dict[str, tuple[str | None, str]] = {
 SMART_TURN_STOP_SECS = 2.5
 SMART_TURN_STOP_RANGE = (0.5, 4.0)
 
+# Spike only (spike/gemini-live-app): "gemini" moves the whole conversation to Gemini Live.
+CHAT_ENGINES = ("local", "gemini")
+DEFAULT_GEMINI_KEY_FILE = "~/.config/english-skills/gemini-spike.env"
+DEFAULT_GEMINI_VOICE = "Kore"
+
 SYSTEM_PROMPT = (
     "You are Sam, a friendly English conversation partner for a Brazilian adult "
     "who is practicing spoken English. Keep every reply short: one to three "
@@ -42,6 +48,31 @@ SYSTEM_PROMPT = (
     "instead, naturally repeat their idea back the correct way inside your reply "
     "(a recast), then continue the conversation."
 )
+
+
+def parse_key_file(text: str) -> str | None:
+    """The GEMINI_API_KEY value from a KEY=VALUE file (`export` and quotes allowed), or None."""
+    for line in text.splitlines():
+        line = line.strip().removeprefix("export ").strip()
+        name, sep, value = line.partition("=")
+        if sep and name.strip() == "GEMINI_API_KEY":
+            value = value.strip().strip("'\"")
+            return value or None
+    return None
+
+
+def read_api_key(path: Path) -> str:
+    """Read the key from the engineer's file; exit with a message (never the key) when it is unusable."""
+    try:
+        key = parse_key_file(path.read_text())
+    except OSError as e:
+        raise SystemExit(
+            f'chat_engine = "gemini" needs the key file {path} ({e.strerror}). Create it with one line '
+            "GEMINI_API_KEY=... and chmod 600, or set gemini_key_file in config.toml."
+        ) from None
+    if key is None:
+        raise SystemExit(f"{path} has no GEMINI_API_KEY=... line.")
+    return key
 
 
 def _float(name: str, default: float) -> float:
@@ -67,6 +98,10 @@ class Config:
     vad_min_volume: float
     smart_turn_stop_secs: float
     parent_pid: int | None
+    chat_engine: str = "local"
+    gemini_voice: str = DEFAULT_GEMINI_VOICE
+    # Never in a repr or a log line.
+    gemini_api_key: str | None = field(default=None, repr=False)
 
     @property
     def models(self) -> list[str]:
@@ -91,6 +126,13 @@ def load() -> Config:
     if tts_engine not in TTS_ENGINES:
         raise SystemExit(f"TTS_ENGINE must be one of {', '.join(TTS_ENGINES)}, not {tts_engine!r}.")
     default_tts_model, default_tts_voice = TTS_DEFAULTS[tts_engine]
+    chat_engine = os.getenv("CHAT_ENGINE") or "local"
+    if chat_engine not in CHAT_ENGINES:
+        raise SystemExit(f"chat_engine must be one of {', '.join(CHAT_ENGINES)}, not {chat_engine!r}.")
+    gemini_api_key = None
+    if chat_engine == "gemini":
+        key_file = Path(os.getenv("GEMINI_KEY_FILE") or DEFAULT_GEMINI_KEY_FILE).expanduser()
+        gemini_api_key = read_api_key(key_file)
     smart_turn_stop_secs = _float("SMART_TURN_STOP_SECS", SMART_TURN_STOP_SECS)
     low, high = SMART_TURN_STOP_RANGE
     if not low <= smart_turn_stop_secs <= high:
@@ -113,4 +155,7 @@ def load() -> Config:
         vad_min_volume=_float("VAD_MIN_VOLUME", 0.6),
         smart_turn_stop_secs=smart_turn_stop_secs,
         parent_pid=int(parent) if parent else None,
+        chat_engine=chat_engine,
+        gemini_voice=os.getenv("GEMINI_VOICE") or DEFAULT_GEMINI_VOICE,
+        gemini_api_key=gemini_api_key,
     )

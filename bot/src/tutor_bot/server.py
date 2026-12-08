@@ -36,8 +36,15 @@ def create_app(config: Config) -> FastAPI:
     sessions: set[asyncio.Task] = set()
     allowed_hosts = {f"127.0.0.1:{config.port}", f"localhost:{config.port}"}
 
+    gemini = config.chat_engine == "gemini"
+
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
+        if gemini:
+            # Spike: nothing local to load; Gemini Live hears, thinks, and speaks.
+            yield
+            await webrtc.close()
+            return
         starting = asyncio.create_task(ollama.start())
         readiness.start_loading(config, state)
         yield
@@ -71,15 +78,20 @@ def create_app(config: Config) -> FastAPI:
         allow_headers=["authorization", "content-type"],
     )
 
+    async def status() -> dict:
+        if gemini:
+            return {"status": "ready", "missing": [], "fix": None}
+        return await readiness.health(config, ollama, state)
+
     @app.get("/health")
     async def health():
-        return await readiness.health(config, ollama, state)
+        return await status()
 
     @app.post("/api/offer")
     async def offer(request: Request):
-        status = await readiness.health(config, ollama, state)
-        if status["status"] != "ready":
-            raise HTTPException(status_code=503, detail=status)
+        now = await status()
+        if now["status"] != "ready":
+            raise HTTPException(status_code=503, detail=now)
         body = SmallWebRTCRequest.from_dict(await request.json())
         if not body.pc_id and any(not t.done() for t in sessions):
             raise HTTPException(status_code=409, detail="a session is already live")
@@ -92,7 +104,12 @@ def create_app(config: Config) -> FastAPI:
                 await ollama.ensure_running()
                 await readiness.health(config, ollama, state)
 
-            task = asyncio.create_task(run_session(connection, config, ollama.base_url, on_model_error))
+            if gemini:
+                from .gemini import run_session as run_gemini_session
+
+                task = asyncio.create_task(run_gemini_session(connection, config))
+            else:
+                task = asyncio.create_task(run_session(connection, config, ollama.base_url, on_model_error))
             sessions.add(task)
             task.add_done_callback(sessions.discard)
 

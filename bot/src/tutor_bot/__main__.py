@@ -39,6 +39,8 @@ async def serve() -> None:
     server = uvicorn.Server(uvicorn.Config(create_app(config), host="127.0.0.1", port=config.port, log_level="info"))
     if config.parent_pid:
         asyncio.create_task(watch_parent(config.parent_pid, server))
+    if config.chat_engine == "gemini":
+        logger.info("Chat engine: gemini (spike). Gemini Live hears and speaks; nothing local loads")
     logger.info(
         f"Models: speech to text {config.stt_engine}, chat {config.llm_model}, "
         f"voice {' '.join(filter(None, [config.tts_engine, config.tts_model]))} ({config.tts_voice})"

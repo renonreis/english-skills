@@ -33,7 +33,15 @@ struct SetupConfig {
     tts_engine: Option<String>,
     tts_model: Option<String>,
     tts_voice: Option<String>,
+    // Spike only (spike/gemini-live-app): "local" (default) or "gemini", and the key file path.
+    chat_engine: Option<String>,
+    gemini_key_file: Option<String>,
+    gemini_voice: Option<String>,
 }
+
+/// Spike only: this build runs the bot of the checkout it was built from, so the
+/// main checkout and any other English Skills app stay untouched.
+const SPIKE_REPO: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
 
 /// What the window needs to reach the bot, or why it cannot.
 #[derive(Clone, Serialize)]
@@ -60,7 +68,7 @@ fn config_path() -> PathBuf {
 }
 
 pub fn log_path() -> PathBuf {
-    home().join("Library/Logs/english-skills/bot.log")
+    home().join("Library/Logs/english-skills/bot-spike.log")
 }
 
 fn free_port() -> std::io::Result<u16> {
@@ -137,9 +145,12 @@ impl Bot {
             .map_err(|e| e.to_string())?;
         let err = out.try_clone().map_err(|e| e.to_string())?;
 
-        let mut cmd = Command::new(&setup.python);
+        let _ = (&setup.repo, &setup.python);
+        let repo = PathBuf::from(SPIKE_REPO);
+        let python = repo.join("bot/.venv/bin/python");
+        let mut cmd = Command::new(&python);
         cmd.args(["-m", "tutor_bot"])
-            .current_dir(setup.repo.join("bot"))
+            .current_dir(repo.join("bot"))
             .env("BOT_PORT", port.to_string())
             .env("BOT_TOKEN", &token)
             .env("BOT_PARENT_PID", std::process::id().to_string())
@@ -157,6 +168,9 @@ impl Bot {
             ("TTS_ENGINE", setup.tts_engine),
             ("TTS_MODEL", setup.tts_model),
             ("TTS_VOICE", setup.tts_voice),
+            ("CHAT_ENGINE", setup.chat_engine),
+            ("GEMINI_KEY_FILE", setup.gemini_key_file),
+            ("GEMINI_VOICE", setup.gemini_voice),
         ] {
             if let Some(value) = value.filter(|v| !v.is_empty()) {
                 cmd.env(var, value);
@@ -168,7 +182,7 @@ impl Bot {
         }
         let child = cmd
             .spawn()
-            .map_err(|e| format!("Could not start the bot ({}): {e}", setup.python.display()))?;
+            .map_err(|e| format!("Could not start the bot ({}): {e}", python.display()))?;
 
         self.info.port = port;
         self.info.token = token;

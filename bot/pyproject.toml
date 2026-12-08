@@ -13,6 +13,7 @@ dependencies = [
     "httpx>=0.28",
     "uvicorn>=0.55.0",
     "parakeet-mlx>=0.4",
+    "google-genai>=3.2,<4",
 ]
 
 [project.scripts]

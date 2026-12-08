@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "English Skills",
+  "productName": "English Skills Spike",
   "version": "0.1.0",
-  "identifier": "com.renonreis.englishskills",
+  "identifier": "com.renonreis.englishskills.spike",
   "build": {
     "beforeDevCommand": "pnpm dev",
     "devUrl": "http://localhost:1420",
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "English Skills",
+        "title": "English Skills (Gemini spike)",
         "width": 420,
         "height": 620,
         "minWidth": 360,
