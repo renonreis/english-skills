@@ -1,7 +1,7 @@
 # 0003. Dark window design system on Triquetra tokens, with a live voice wave
 
 **Date**: 2026-12-07 (live states aligned with spec 0002 on 2026-12-08)
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 

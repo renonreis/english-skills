@@ -55,13 +55,13 @@ A compact window look: type, color, spacing, the start and stop control, a clear
 **Done when:** `design.md` covers type, color, spacing, and the base components, and the talk control is usable by keyboard with a visible state for listening, thinking, and speaking.
 - [x] Design it (spec): `/architect design system & UI foundation`
 - [ ] Build it: `/develop design system & UI foundation`
-  - [ ] Tokens and bundled fonts (AC-2, AC-3)
-  - [ ] Window shell, TalkButton, StatusPill, keyboard and focus (AC-1, AC-4, AC-12)
-  - [ ] VoiceWave, mic level, live states, and the reset (AC-5, AC-6, AC-11)
-  - [ ] Caption, notices, setup, microphone, failure, and echo states (AC-7, AC-8, AC-9)
+  - [x] Tokens and bundled fonts (AC-2, AC-3)
+  - [x] Window shell, TalkButton, StatusPill, keyboard and focus (AC-1, AC-4, AC-12)
+  - [ ] VoiceWave, mic level, live states, and the reset (AC-5, AC-6, AC-11): built; the tutor's voice level source is owed (`ClientBotAudioLevel` never fires with `LocalMicManager`)
+  - [x] Caption, notices, setup, microphone, failure, and echo states (AC-7, AC-8, AC-9)
   - [ ] Accessibility and the full verify walk (AC-10, AC-1)
 - [ ] Verify it: `/check verify design system & UI foundation`
-Spec [0003](../specs/0003-design-system-ui-foundation/index.md) · design in Paper (English Skills · App UI) · [design.md](../design.md)
+Spec [0003](../specs/0003-design-system-ui-foundation/index.md) · design in Paper (English Skills · App UI) · [design.md](../design.md) · code in `app/src/ui/`, `app/src/styles/`, `app/src/live.ts`
 
 ## Release 1: Smallest usable tutor
 
