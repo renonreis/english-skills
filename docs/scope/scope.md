@@ -61,7 +61,7 @@ It runs at Beta because it brings a secret, an outside service, and limits that 
 - [ ] Build it: `/develop gemini live engine`
   - [ ] A talk on Gemini, keyed from the Keychain (AC-1, AC-2, AC-7, AC-8)
   - [ ] Setup and the app shell: Keychain step, config.toml, Rust spawn (AC-2, AC-12)
-  - [ ] Health and failures: model check, error codes, Disconnected reason, echo notice (AC-3, AC-4, AC-5, AC-6, AC-11)
+  - [ ] Health and failures: model check, error codes, Disconnected reason, echo notice, window copy (AC-3, AC-4, AC-5, AC-6, AC-11, AC-14)
   - [ ] Remove the local engine: Ollama, Parakeet, Phonon, Smart Turn, their deps (AC-12)
   - [ ] Turn log and the `say` probe (AC-9, AC-10, AC-13)
 - [ ] Verify it: `/check verify gemini live engine`

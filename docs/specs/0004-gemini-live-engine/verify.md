@@ -7,6 +7,7 @@ _Steps derived from spec 0004 acceptance criteria. `/check verify` runs these in
 - [ ] With the old models still on disk, setup's last lines list the delete commands for the ones it found and nothing is deleted (`du -sh` of the Hugging Face cache is unchanged) → AC-12
 
 ## UI / manual (real app, real voice)
+- [ ] Open the app → Starting reads "Checking your Gemini key and connection.", Ready reads "Press Start and say hello. Free tier: Google may use what you say to improve its products.", and the header tag is `free talk` → AC-14
 - [ ] Open the app → Starting, then Ready; Start → Sam greets you in one short sentence; hold a 10 turn talk → AC-1
 - [ ] Say a sentence with a 1.5 to 2 s pause in the middle ("Last weekend I went to the ... beach with my sister") → Sam does not answer during the pause → AC-8
 - [ ] While Sam speaks, talk over it → its voice stops within about 1 s and it answers what you said; the window goes to listening while you speak and to the tutor when it answers → AC-8
