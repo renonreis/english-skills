@@ -22,7 +22,7 @@ Spec 0001 records the local stack this replaces.
 | # | Feature | Phase | Status |
 |---|---------|-------|--------|
 | 1 | Stack & architecture | Foundation | in-progress |
-| 10 | Gemini Live engine | Foundation | planned |
+| 10 | Gemini Live engine | Foundation | in-progress |
 | 2 | Coding standards & tooling | Foundation | done |
 | 3 | Data model | Foundation | planned |
 | 4 | Design system & UI foundation | Foundation | in-progress |
@@ -49,7 +49,7 @@ Spec [0001](../specs/0001-stack-architecture/index.md) · code in `bot/`, `app/`
 
 The Gemini pivot (2026-12-08) replaces this feature's local speech and chat models; feature 10 owns that change. The window, the bot process, its health check, and the WebRTC link stay. The local latency and memory checks in this verify no longer apply.
 
-### 10. Gemini Live engine · needs a decision · Beta
+### 10. Gemini Live engine · in-progress · Beta
 Replace the local voice pipeline with Gemini Live (`gemini-4-live`), behind the same window, microphone, and echo cancellation. It covers:
 - the API key you provide;
 - plain errors when Google is unreachable or a free tier limit is hit;
@@ -57,7 +57,16 @@ Replace the local voice pipeline with Gemini Live (`gemini-4-live`), behind the 
 
 It runs at Beta because it brings a secret, an outside service, and limits that can end a session.
 **Done when:** Start talks to Gemini Live with your key, read from a place you set and never logged. Without a key, without the internet, or at a free tier limit, the window says so plainly with the fix. Setup no longer downloads local models, and the app keeps no local speech or chat model.
-- [ ] Design it (spec): `/architect gemini live engine`
+- [x] Design it (spec): `/architect gemini live engine`
+- [ ] Build it: `/develop gemini live engine`
+  - [ ] A talk on Gemini, keyed from the Keychain (AC-1, AC-2, AC-7, AC-8)
+  - [ ] Setup and the app shell: Keychain step, config.toml, Rust spawn (AC-2, AC-12)
+  - [ ] Health and failures: model check, error codes, Disconnected reason, echo notice (AC-3, AC-4, AC-5, AC-6, AC-11)
+  - [ ] Remove the local engine: Ollama, Parakeet, Phonon, Smart Turn, their deps (AC-12)
+  - [ ] Turn log and the `say` probe (AC-9, AC-10, AC-13)
+- [ ] Verify it: `/check verify gemini live engine`
+- [ ] Test it: `/test gemini live engine`
+Spec [0004](../specs/0004-gemini-live-engine/index.md) · code in `bot/`, `app/`, `scripts/`
 
 ### 2. Coding standards & tooling · done
 Capture conventions from the real scaffolded project, then install lint, format, and pre-commit for both the pipeline code and the window code.
