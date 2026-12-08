@@ -1,5 +1,12 @@
 {
   "skills": {
+    "gemini-live-api-dev": {
+      "commit": "4f9ba8fd7796074d3818b8f4bd16891687e89c09",
+      "computedHash": "6b14d713b832d723f14cbdcf47303e4d19809b21d953fb80b419d17daa29f98f",
+      "skillPath": "skills/gemini-live-api-dev/SKILL.md",
+      "source": "google-gemini/gemini-skills",
+      "sourceType": "github"
+    },
     "init": {
       "commit": "cca35d3b85665fb417fddb2bc8ec8a5c3805aa57",
       "computedHash": "7cd948567d2c490e0f83905bd9dec1576e24baafb50c7e06ad4ef1494549d827",
