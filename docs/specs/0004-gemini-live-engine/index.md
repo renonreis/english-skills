@@ -215,7 +215,8 @@ Skateboard: the first milestone is a whole usable tutor on Gemini; the next ones
 
 ## Follow-up
 
-- [ ] `/sync` after the build: the AGENTS.md edits listed above, plus `gemini-live-api-dev` under `## Agent skills` (installed by this spec run).
+- [ ] Land the `gemini-live-api-dev` skill in the repo: it was installed during this spec run (kept on branch `docs/gemini-live-engine-spec`, commit 7811687) but `zd-gate` blocks its two `YOUR_API_KEY` placeholder lines as credentials and its guarded path needs a workflow risk approval. Decide how to land it (for example the engineer's approval plus an edited copy) before `/develop`, or install it locally with `npx skills add google-gemini/gemini-skills --skill gemini-live-api-dev`.
+- [ ] `/sync` after the build: the AGENTS.md edits listed above, plus `gemini-live-api-dev` under `## Agent skills` once it is in the repo.
 - [ ] Feature 5 (`/architect live tutor conversation`): the conversation design on Gemini, including the voice and its speed, now that spec 0002 is superseded.
 - [ ] Spec 0003's Paper artboards: add the new Setup needed rows and the Disconnected reason, and archive the echo test artboards (with 0003's build).
 - [ ] On every Pipecat upgrade: check whether `_is_gemini_3` and the `voice_activity` handling are fixed upstream, and drop the overrides that are.
