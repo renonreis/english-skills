@@ -1,0 +1,527 @@
+{
+ "meta": {
+  "model": "gemini-4-live",
+  "voice": "Kore",
+  "connect_secs": 0.469,
+  "sdk": "3.8.0"
+ },
+ "turns": [
+  {
+   "index": 0,
+   "kind": "recast: go -> went",
+   "heard": "Hi Sam, yesterday I go to the park with my friends and we played football.",
+   "said": "Oh, you went to the park yesterday?Did your team win the game?",
+   "first_audio": 1339645.878895625,
+   "last_audio": 1339648.251079166,
+   "interrupted_at": null,
+   "complete_at": 1339649.634271875,
+   "usage": {
+    "prompt_token_count": 818,
+    "response_token_count": 100,
+    "thoughts_token_count": 199,
+    "total_token_count": 918,
+    "prompt_tokens_details": [
+     {
+      "modality": "TEXT",
+      "token_count": 663
+     },
+     {
+      "modality": "AUDIO",
+      "token_count": 128
+     }
+    ],
+    "response_tokens_details": [
+     {
+      "modality": "AUDIO",
+      "token_count": 100
+     }
+    ]
+   },
+   "events": [
+    [
+     "voice_activity",
+     1339640.372232625,
+     "VoiceActivityType.ACTIVITY_START"
+    ],
+    [
+     "voice_activity",
+     1339645.878393916,
+     "VoiceActivityType.ACTIVITY_END"
+    ]
+   ],
+   "text": "Hi Sam. Yesterday I go to the park with my friends and we played football.",
+   "speech_end_at": 1339644.802168458,
+   "wav": "reply00.wav",
+   "audio_secs": 3.76,
+   "latency": 1.077
+  },
+  {
+   "index": 1,
+   "kind": "answers a question",
+   "heard": "I think the weather is very nice today. What do you like to do on weekends?",
+   "said": "I love going for long hikes in the woods on weekends. Do you like spending time outside?",
+   "first_audio": 1339656.971233958,
+   "last_audio": 1339661.072410333,
+   "interrupted_at": null,
+   "complete_at": 1339662.149451125,
+   "usage": {
+    "prompt_token_count": 1095,
+    "response_token_count": 135,
+    "thoughts_token_count": 80,
+    "total_token_count": 1230,
+    "prompt_tokens_details": [
+     {
+      "modality": "TEXT",
+      "token_count": 698
+     },
+     {
+      "modality": "AUDIO",
+      "token_count": 350
+     }
+    ],
+    "response_tokens_details": [
+     {
+      "modality": "AUDIO",
+      "token_count": 135
+     }
+    ]
+   },
+   "events": [
+    [
+     "voice_activity",
+     1339651.73012,
+     "VoiceActivityType.ACTIVITY_START"
+    ],
+    [
+     "voice_activity",
+     1339656.970243541,
+     "VoiceActivityType.ACTIVITY_END"
+    ]
+   ],
+   "text": "I think the weather is very nice today. What do you like to do on weekends?",
+   "speech_end_at": 1339655.8220655,
+   "wav": "reply01.wav",
+   "audio_secs": 5.18,
+   "latency": 1.149
+  },
+  {
+   "index": 2,
+   "kind": "recast: have -> has; detail to keep",
+   "heard": "My sister Carla have a small restaurant in Curitiba.",
+   "said": "Your sister Carla has a small restaurant in Curitiba? What kind of food does she serve there?",
+   "first_audio": 1339668.728934125,
+   "last_audio": 1339673.783550166,
+   "interrupted_at": null,
+   "complete_at": 1339675.023944125,
+   "usage": {
+    "prompt_token_count": 1386,
+    "response_token_count": 163,
+    "thoughts_token_count": 133,
+    "total_token_count": 1549,
+    "prompt_tokens_details": [
+     {
+      "modality": "TEXT",
+      "token_count": 729
+     },
+     {
+      "modality": "AUDIO",
+      "token_count": 586
+     }
+    ],
+    "response_tokens_details": [
+     {
+      "modality": "AUDIO",
+      "token_count": 163
+     }
+    ]
+   },
+   "events": [
+    [
+     "voice_activity",
+     1339664.163000125,
+     "VoiceActivityType.ACTIVITY_START"
+    ],
+    [
+     "voice_activity",
+     1339668.553470833,
+     "VoiceActivityType.ACTIVITY_END"
+    ]
+   ],
+   "text": "My sister Carla have a small restaurant in Curitiba.",
+   "speech_end_at": 1339667.402033291,
+   "wav": "reply02.wav",
+   "audio_secs": 6.15,
+   "latency": 1.327
+  },
+  {
+   "index": 3,
+   "kind": "recast: want -> wants, worry -> worried",
+   "heard": "She want to open a second one next year. But she is very worry about the money.",
+   "said": "She wants to open another",
+   "first_audio": 1339682.258395791,
+   "last_audio": 1339686.218010041,
+   "interrupted_at": null,
+   "complete_at": 1339687.2966595,
+   "usage": {
+    "prompt_token_count": 1740,
+    "response_token_count": 131,
+    "thoughts_token_count": 32,
+    "total_token_count": 1871,
+    "prompt_tokens_details": [
+     {
+      "modality": "TEXT",
+      "token_count": 770
+     },
+     {
+      "modality": "AUDIO",
+      "token_count": 873
+     }
+    ],
+    "response_tokens_details": [
+     {
+      "modality": "AUDIO",
+      "token_count": 131
+     }
+    ]
+   },
+   "events": [
+    [
+     "voice_activity",
+     1339676.911321583,
+     "VoiceActivityType.ACTIVITY_START"
+    ],
+    [
+     "voice_activity",
+     1339682.258129416,
+     "VoiceActivityType.ACTIVITY_END"
+    ]
+   ],
+   "text": "She want to open a second one next year, but she is very worry about the money.",
+   "speech_end_at": 1339681.18175975,
+   "wav": "reply03.wav",
+   "audio_secs": 5.04,
+   "latency": 1.077
+  },
+  {
+   "index": 4,
+   "kind": "repeat request: simpler words",
+   "heard": "Sorry, can you repeat that more slowly?",
+   "said": "Sure. She wants to open another restaurant. But she worries about the money.",
+   "first_audio": 1339692.111210125,
+   "last_audio": 1339702.955322208,
+   "interrupted_at": null,
+   "complete_at": 1339704.032131166,
+   "usage": {
+    "prompt_token_count": 1967,
+    "response_token_count": 307,
+    "thoughts_token_count": 102,
+    "total_token_count": 2274,
+    "prompt_tokens_details": [
+     {
+      "modality": "TEXT",
+      "token_count": 785
+     },
+     {
+      "modality": "AUDIO",
+      "token_count": 1069
+     }
+    ],
+    "response_tokens_details": [
+     {
+      "modality": "AUDIO",
+      "token_count": 307
+     }
+    ]
+   },
+   "events": [
+    [
+     "voice_activity",
+     1339689.12904575,
+     "VoiceActivityType.ACTIVITY_START"
+    ],
+    [
+     "voice_activity",
+     1339692.110245208,
+     "VoiceActivityType.ACTIVITY_END"
+    ]
+   ],
+   "text": "Sorry, can you repeat that more slowly?",
+   "speech_end_at": 1339691.082037333,
+   "wav": "reply04.wav",
+   "audio_secs": 11.92,
+   "latency": 1.029
+  },
+  {
+   "index": 5,
+   "kind": "recast: have been working",
+   "heard": "I am working in a software company since 2020.",
+   "said": "So you have worked there since 2020? What do you do there?",
+   "first_audio": 1339710.415032375,
+   "last_audio": 1339713.044313666,
+   "interrupted_at": null,
+   "complete_at": 1339714.122221416,
+   "usage": {
+    "prompt_token_count": 2431,
+    "response_token_count": 93,
+    "thoughts_token_count": 120,
+    "total_token_count": 2524,
+    "prompt_tokens_details": [
+     {
+      "modality": "TEXT",
+      "token_count": 816
+     },
+     {
+      "modality": "AUDIO",
+      "token_count": 1476
+     }
+    ],
+    "response_tokens_details": [
+     {
+      "modality": "AUDIO",
+      "token_count": 93
+     }
+    ]
+   },
+   "events": [
+    [
+     "voice_activity",
+     1339706.034700125,
+     "VoiceActivityType.ACTIVITY_START"
+    ],
+    [
+     "voice_activity",
+     1339710.403767125,
+     "VoiceActivityType.ACTIVITY_END"
+    ]
+   ],
+   "text": "I am working in a software company since 2020.",
+   "speech_end_at": 1339709.2821545,
+   "wav": "reply05.wav",
+   "audio_secs": 3.72,
+   "latency": 1.133
+  },
+  {
+   "index": 6,
+   "kind": "recast: make -> gave or made",
+   "heard": "Last week, I make a presentation for my team about security.",
+   "said": "Oh, you made a presentation for your team last",
+   "first_audio": 1339720.746829625,
+   "last_audio": 1339721.523949125,
+   "interrupted_at": null,
+   "complete_at": null,
+   "usage": null,
+   "events": [
+    [
+     "voice_activity",
+     1339716.092174208,
+     "VoiceActivityType.ACTIVITY_START"
+    ],
+    [
+     "voice_activity",
+     1339720.746644583,
+     "VoiceActivityType.ACTIVITY_END"
+    ]
+   ],
+   "text": "Last week I make a presentation for my team about security.",
+   "barge_reply_playing": true,
+   "speech_end_at": 1339719.6420005,
+   "wav": "reply06.wav",
+   "audio_secs": 2.16,
+   "latency": 1.105
+  },
+  {
+   "index": 6,
+   "kind": "barge in",
+   "heard": "",
+   "said": "",
+   "first_audio": null,
+   "last_audio": null,
+   "interrupted_at": 1339722.007364791,
+   "complete_at": 1339722.007685875,
+   "usage": {
+    "prompt_token_count": 2683,
+    "response_token_count": 66,
+    "thoughts_token_count": 146,
+    "total_token_count": 2749,
+    "prompt_tokens_details": [
+     {
+      "modality": "TEXT",
+      "token_count": 848
+     },
+     {
+      "modality": "AUDIO",
+      "token_count": 1676
+     }
+    ],
+    "response_tokens_details": [
+     {
+      "modality": "AUDIO",
+      "token_count": 66
+     }
+    ]
+   },
+   "events": [
+    [
+     "voice_activity",
+     1339722.00723725,
+     "VoiceActivityType.ACTIVITY_START"
+    ]
+   ],
+   "expect_interrupt": true,
+   "text": "(barge in) barge.wav",
+   "barge_start": 1339721.561579041,
+   "prev_last_audio": 1339721.523949125,
+   "stale_bytes": 11520,
+   "stale_last": 1339721.915673708,
+   "speech_end_at": null,
+   "prev_last_audio_after": 1339721.523949125,
+   "wav": "reply06-barge.wav",
+   "audio_secs": 0.0,
+   "latency": null,
+   "interrupt_after_barge": 0.446,
+   "stale_audio_after_barge": 0.354
+  },
+  {
+   "index": 7,
+   "kind": "memory: Carla, Curitiba",
+   "heard": "Wait, sorry, one question. Do you remember my sister's name and where is her restaurant?",
+   "said": "Yes, your sister's name is Carla, and her restaurant is in Curitiba.",
+   "first_audio": 1339728.171966833,
+   "last_audio": 1339731.958937083,
+   "interrupted_at": null,
+   "complete_at": 1339733.151546625,
+   "usage": {
+    "prompt_token_count": 2922,
+    "response_token_count": 125,
+    "thoughts_token_count": 172,
+    "total_token_count": 3047,
+    "prompt_tokens_details": [
+     {
+      "modality": "TEXT",
+      "token_count": 877
+     },
+     {
+      "modality": "AUDIO",
+      "token_count": 1870
+     }
+    ],
+    "response_tokens_details": [
+     {
+      "modality": "AUDIO",
+      "token_count": 125
+     }
+    ]
+   },
+   "events": [
+    [
+     "voice_activity",
+     1339728.150493083,
+     "VoiceActivityType.ACTIVITY_END"
+    ]
+   ],
+   "text": "Do you remember my sister's name and where is her restaurant?",
+   "speech_end_at": 1339727.08220375,
+   "wav": "reply07.wav",
+   "audio_secs": 5.0,
+   "latency": 1.09
+  },
+  {
+   "index": 8,
+   "kind": "follows turn 4",
+   "heard": "What do you think she should do about the money?",
+   "said": "Maybe she can start small, or look for a business partner to share the costs.",
+   "first_audio": 1339737.918902375,
+   "last_audio": 1339741.640483875,
+   "interrupted_at": null,
+   "complete_at": 1339742.756060083,
+   "usage": {
+    "prompt_token_count": 3160,
+    "response_token_count": 121,
+    "thoughts_token_count": 242,
+    "total_token_count": 3281,
+    "prompt_tokens_details": [
+     {
+      "modality": "TEXT",
+      "token_count": 907
+     },
+     {
+      "modality": "AUDIO",
+      "token_count": 2056
+     }
+    ],
+    "response_tokens_details": [
+     {
+      "modality": "AUDIO",
+      "token_count": 121
+     }
+    ]
+   },
+   "events": [
+    [
+     "voice_activity",
+     1339735.112144166,
+     "VoiceActivityType.ACTIVITY_START"
+    ],
+    [
+     "voice_activity",
+     1339737.914542625,
+     "VoiceActivityType.ACTIVITY_END"
+    ]
+   ],
+   "text": "What do you think she should do about the money?",
+   "speech_end_at": 1339736.881927541,
+   "wav": "reply08.wav",
+   "audio_secs": 4.84,
+   "latency": 1.037
+  },
+  {
+   "index": 9,
+   "kind": "persona: Sam's own life",
+   "heard": "Okay, and what about you? Do you cook at home?",
+   "said": "I do! Since I work in a bakery, I love cooking at home too. I make pasta often.",
+   "first_audio": 1339747.99964375,
+   "last_audio": 1339752.695630625,
+   "interrupted_at": null,
+   "complete_at": 1339753.735076625,
+   "usage": {
+    "prompt_token_count": 3406,
+    "response_token_count": 150,
+    "thoughts_token_count": 133,
+    "total_token_count": 3556,
+    "prompt_tokens_details": [
+     {
+      "modality": "TEXT",
+      "token_count": 938
+     },
+     {
+      "modality": "AUDIO",
+      "token_count": 2249
+     }
+    ],
+    "response_tokens_details": [
+     {
+      "modality": "AUDIO",
+      "token_count": 150
+     }
+    ]
+   },
+   "events": [
+    [
+     "voice_activity",
+     1339744.756256583,
+     "VoiceActivityType.ACTIVITY_START"
+    ],
+    [
+     "voice_activity",
+     1339747.99937525,
+     "VoiceActivityType.ACTIVITY_END"
+    ]
+   ],
+   "text": "Okay. And what about you, do you cook at home?",
+   "speech_end_at": 1339746.921399958,
+   "wav": "reply09.wav",
+   "audio_secs": 5.74,
+   "latency": 1.078
+  }
+ ]
+}

@@ -1,0 +1,75 @@
+{
+ "model": "qwen3.5:4b-q4_K_M",
+ "turns": [
+  {
+   "index": 0,
+   "kind": "recast: go -> went",
+   "text": "Hi Sam. Yesterday I go to the park with my friends and we played football.",
+   "said": "You went to the park with your friends yesterday? You had fun playing football together!",
+   "first_text_secs": 3.632
+  },
+  {
+   "index": 1,
+   "kind": "answers a question",
+   "text": "I think the weather is very nice today. What do you like to do on weekends?",
+   "said": "It looks great outside now, doesn't it? On my weekends, I usually go for a hike or help bake in the bakery.",
+   "first_text_secs": 0.283
+  },
+  {
+   "index": 2,
+   "kind": "recast: have -> has; detail to keep",
+   "text": "My sister Carla have a small restaurant in Curitiba.",
+   "said": "Your sister Carla has a small restaurant in Curitiba? That is wonderful! How often do people there eat dinner out?",
+   "first_text_secs": 0.29
+  },
+  {
+   "index": 3,
+   "kind": "recast: want -> wants, worry -> worried",
+   "text": "She want to open a second one next year, but she is very worry about the money.",
+   "said": "Your sister wants to open a second restaurant next year, right? Opening a new place can be scary when you worry about money.",
+   "first_text_secs": 0.283
+  },
+  {
+   "index": 4,
+   "kind": "repeat request: simpler words",
+   "text": "Sorry, can you repeat that more slowly?",
+   "said": "Sure. You said Carla worries about the money for her second restaurant. Does she think she has enough savings?",
+   "first_text_secs": 0.281
+  },
+  {
+   "index": 5,
+   "kind": "recast: have been working",
+   "text": "I am working in a software company since 2020.",
+   "said": "You have been working at the software company since 2020? That is quite a long time! Do you like programming there?",
+   "first_text_secs": 0.29
+  },
+  {
+   "index": 6,
+   "kind": "recast: make -> gave or made",
+   "text": "Last week I make a presentation for my team about security.",
+   "said": "You made a presentation for your team last week? Did any of you learn something new about security from it?",
+   "first_text_secs": 0.286
+  },
+  {
+   "index": 7,
+   "kind": "memory: Carla, Curitiba",
+   "text": "Do you remember my sister's name and where is her restaurant?",
+   "said": "Yes, I remember! Her name is Carla and she owns a small restaurant in Curitiba.",
+   "first_text_secs": 0.29
+  },
+  {
+   "index": 8,
+   "kind": "follows turn 4",
+   "text": "What do you think she should do about the money?",
+   "said": "Carla might want to count her savings first before opening the second place. Being careful with money helps when starting a new business.",
+   "first_text_secs": 0.289
+  },
+  {
+   "index": 9,
+   "kind": "persona: Sam's own life",
+   "text": "Okay. And what about you, do you cook at home?",
+   "said": "I love cooking dinner at home every evening. What kind of food does your sister eat for lunch most often?",
+   "first_text_secs": 0.303
+  }
+ ]
+}
