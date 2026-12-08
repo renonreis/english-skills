@@ -7,6 +7,12 @@
 // cancellation, noise suppression and gain control on (spec 0001, AC-6).
 // The bot's voice arrives as a remote WebRTC track and is played by
 // PipecatClientAudio, so there is no player here.
+//
+// It also measures your microphone level for the voice wave (spec 0003,
+// Value sourcing): a small Web Audio graph on the stream it already holds,
+// so there is no second getUserMedia.
+
+import { levelFromSamples } from "./live";
 
 type Callbacks = {
   onMicUpdated?: (mic: MediaDeviceInfo) => void;
@@ -28,6 +34,10 @@ export class LocalMicManager {
   private _callbacks: Callbacks = {};
   private _options: ClientOptions | null = null;
   private _selectedMic: MediaDeviceInfo | Record<string, never> = {};
+  private _audio: AudioContext | null = null;
+  private _analyser: AnalyserNode | null = null;
+  private _source: MediaStreamAudioSourceNode | null = null;
+  private _samples = new Float32Array(1024);
 
   readonly supportsScreenShare = false;
   readonly mediaSupport = { mic: true, cam: false, screenShare: false };
@@ -49,6 +59,7 @@ export class LocalMicManager {
     const track = this._stream.getAudioTracks()[0];
     track.enabled = this._micEnabled;
     console.info("Mic track settings", JSON.stringify(track.getSettings()));
+    this._listen(this._stream);
     const mics = await this.getAllMics();
     this._callbacks.onAvailableMicsUpdated?.(mics);
     const current = mics.find((m) => m.deviceId === track.getSettings().deviceId);
@@ -65,6 +76,39 @@ export class LocalMicManager {
   async disconnect() {
     for (const t of this._stream?.getTracks() ?? []) t.stop();
     this._stream = null;
+    this._source?.disconnect();
+    this._source = null;
+    this._analyser = null;
+    const audio = this._audio;
+    this._audio = null;
+    await audio?.close().catch(() => {});
+  }
+
+  /**
+   * Create and resume the level meter's AudioContext. Call it inside the
+   * Start click's call chain: WKWebView starts a context suspended otherwise.
+   * Reuses a live context, so a second connect never stacks two.
+   */
+  primeAudio() {
+    if (!this._audio || this._audio.state === "closed") this._audio = new AudioContext();
+    this._audio.resume().catch((e) => console.warn("Mic level meter did not start", e));
+  }
+
+  /** Your microphone level, 0 to 1 (RMS mapped from -60 dB..0 dB); 0 before the stream is up. */
+  micLevel(): number {
+    if (!this._analyser) return 0;
+    this._analyser.getFloatTimeDomainData(this._samples);
+    return levelFromSamples(this._samples);
+  }
+
+  private _listen(stream: MediaStream) {
+    this.primeAudio();
+    const audio = this._audio as AudioContext;
+    this._source?.disconnect();
+    this._analyser = audio.createAnalyser();
+    this._analyser.fftSize = this._samples.length;
+    this._source = audio.createMediaStreamSource(stream);
+    this._source.connect(this._analyser);
   }
 
   async interruptBotAudio() {}
