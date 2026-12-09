@@ -50,7 +50,7 @@ from pipecat.turns.user_turn_strategies import ExternalUserTurnStrategies
 from pipecat.workers.runner import WorkerRunner
 
 from .config import Config
-from .persona import PERSONA_V4
+from .persona import PERSONA_V5
 
 # MINIMAL is set explicitly: Pipecat would otherwise force LOW. One constant to
 # move back to LOW if verify finds the recasts worse (spec 0004, neutral).
@@ -141,7 +141,7 @@ def gemini_service(config: Config, api_key: str) -> Gemini4LiveService:
                 enabled=True, trigger_tokens=config.context_trigger_tokens
             ),
         ),
-        system_instruction=PERSONA_V4,
+        system_instruction=PERSONA_V5,
         # The SDK default v1 answers HTTP 404 on the Live socket.
         http_options=HttpOptions(api_version="v1beta"),
     )

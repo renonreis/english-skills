@@ -21,7 +21,7 @@ from pipecat.tests.utils import run_test
 
 from tutor_bot import gemini
 from tutor_bot.config import Config
-from tutor_bot.persona import PERSONA_V4
+from tutor_bot.persona import PERSONA_V5
 
 SAMPLES = json.loads((Path(__file__).parent / "data" / "engine_errors.json").read_text())["samples"]
 
@@ -51,7 +51,7 @@ def test_service_settings():
     assert settings.model == "gemini-4-live"
     assert settings.voice == "Puck"
     assert settings.language == "en-US"
-    assert settings.system_instruction == PERSONA_V4
+    assert settings.system_instruction == PERSONA_V5
     assert settings.vad is None  # server VAD with Google's defaults
     thinking = service._resolved_thinking_config()
     assert thinking is not None and thinking.thinking_level == "MINIMAL"
