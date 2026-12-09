@@ -17,6 +17,8 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 
 Spec 0001 records the local stack this replaces.
 
+**Build order (confirmed 2026-12-09):** finish feature 5 first (build spec 0005), then 6 (live transcript), then 11 and 12 (onboarding, voice and accent picker). After those, decide the data model (3), then build 7 (scenarios), 8, and 9. The sections below follow this order, except feature 3, which stays under Foundations.
+
 ## At a glance
 
 | # | Feature | Phase | Status |
@@ -28,9 +30,11 @@ Spec 0001 records the local stack this replaces.
 | 4 | Design system & UI foundation | Foundation | in-progress |
 | 5 | Live tutor conversation | Release 1 | in-progress |
 | 6 | Live transcript | Release 2 | planned |
-| 7 | Practice scenarios | Release 3 | planned |
-| 8 | End of session feedback | Release 4 | planned |
-| 9 | Session history | Release 5 | planned |
+| 11 | Onboarding | Release 3 | planned |
+| 12 | Voice and accent picker | Release 3 | planned |
+| 7 | Practice scenarios | Release 4 | planned |
+| 8 | End of session feedback | Release 5 | planned |
+| 9 | Session history | Release 6 | planned |
 
 ## Foundations
 
@@ -121,21 +125,38 @@ Show what you said and what the tutor said, turn by turn, as it happens, so you 
 **Done when:** each of your turns appears once it is transcribed, the tutor's text appears as it speaks, an interrupted reply shows only what was actually said, and the view scrolls to the latest turn.
 - [ ] Build it: `/develop live transcript`
 
-## Release 3: Practice with a purpose
+## Release 3: First run and your voice
+
+### 11. Onboarding · needs a decision · Beta
+A first run screen that gets the app ready to talk. It asks for the microphone and remembers your answer, so you are not asked again, and it helps you save your Gemini API key in the Keychain without the terminal (today that is `scripts/setup`). It runs at Beta because it handles a secret and an operating system permission. The spec decides whether the key step moves into the window, and whether a rebuilt debug app is asked for the microphone again.
+**Done when:**
+- On a first start the window explains why it needs the microphone and asks for it.
+- After you allow it, later starts never ask again.
+- If you deny it, the window says plainly how to turn it on in System Settings.
+- With no key stored, the window takes your key, stores it in the Keychain, and never logs it or shows it back.
+- With the microphone and the key ready, Start works right away, and the window goes straight to the talk on later starts.
+- [ ] Design it (spec): `/architect onboarding`
+
+### 12. Voice and accent picker · needs a decision
+List Gemini's preset voices and let you choose Sam's voice and accent, then remember the choice. `Kore` stays the default until you pick another. This takes over the Deferred item "Voice picker at onboarding" (spec 0005).
+**Done when:** the window lists the preset voices, you pick one, the next talk uses it, and the choice is still there after a restart.
+- [ ] Design it (spec): `/architect voice and accent picker`
+
+## Release 4: Practice with a purpose
 
 ### 7. Practice scenarios · needs a decision
 Before starting, pick a scenario (job interview, work meeting, small talk, ordering at a café, free talk) that sets the tutor's role and opening line.
 **Done when:** you pick a scenario before starting, the tutor opens in that role and stays in it, and free talk remains the default.
 - [ ] Design it (spec): `/architect practice scenarios`
 
-## Release 4: Learn from each session
+## Release 5: Learn from each session
 
 ### 8. End of session feedback · needs a decision
 When you stop, the app produces a short review of the session: your mistakes with better versions, useful phrases, and new vocabulary.
 **Done when:** stopping a session shows a feedback review within a short wait; each item quotes what you said and a better version; a session too short to judge says so instead of inventing feedback.
 - [ ] Design it (spec): `/architect end of session feedback`
 
-## Release 5: Look back
+## Release 6: Look back
 
 ### 9. Session history
 Past sessions saved on your Mac, listed by date and scenario, each opening its transcript and feedback.
@@ -150,7 +171,6 @@ Out of scope for the current build pass, kept so the plan stays honest.
 - **Pronunciation feedback**: score or comment on how you pronounce words · needs a decision
 - **Paid Gemini tier**: billing with a monthly cap, so your voice is not used to train Google's models and sessions can run longer with context compression (modeled at USD 5 to 13 an hour, not confirmed on an invoice) · needs a decision
 - **Offline mode**: the local pipeline (Parakeet, Qwen, Phonon) removed in the Gemini pivot; spec 0001 and the spikes keep how it worked
-- **Voice picker at onboarding**: list Gemini's preset voices and let you choose Sam's voice (from spec 0005; `Kore` until then)
 - **Light theme**: a light window from Triquetra's light tokens (from spec 0003)
 - **Packaged app for others**: a signed, installable app bundle, where each person brings their own Gemini key · needs a decision
 
