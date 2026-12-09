@@ -1,24 +1,5 @@
-# Managed by zd-gate init (Zero Dawn spec 0003). Changes here are guarded by the workflow area.
 name: zd-gate
-on:
-  pull_request:
-permissions:
-  contents: read
+on: pull_request
 jobs:
   zd-gate:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
-          fetch-depth: 0
-      - uses: actions/checkout@v5
-        with:
-          repository: renonreis/project-zero-dawn
-          ref: e311c70d0b12b17ec6ef39c4f2e91bbf0aff4c79
-          path: .zd-gate
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-          package-manager-cache: false
-      - run: node .zd-gate/scripts/zd-gate.mjs "origin/${{ github.base_ref }}"
+    uses: renonreis/project-zero-dawn/.github/workflows/zd-gate-call.yml@v1
