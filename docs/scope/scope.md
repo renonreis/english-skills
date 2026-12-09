@@ -109,10 +109,10 @@ Press start, talk in English, and the tutor answers by voice. You can cut in whi
 - Its speech is clear enough for you to follow, at Gemini's own pace (you chose not to slow it, spec 0005).
 - The app tells you plainly when Gemini is not reachable or a session limit is near.
 - [x] Design it (spec): `/architect live tutor conversation`
-- [ ] Build it: `/develop live tutor conversation`
-  - [ ] Sam's prompt on Gemini: `PERSONA_V5` (AC-1 to AC-6)
-  - [ ] No held state in the window (AC-7)
-  - [ ] Echo watch from the end of your turn (AC-8)
+- [x] Build it: `/develop live tutor conversation`
+  - [x] Sam's prompt on Gemini: `PERSONA_V5` (AC-1 to AC-6)
+  - [x] No held state in the window (AC-7)
+  - [x] Echo watch from the end of your turn (AC-8)
 - [ ] Verify it: `/check verify live tutor conversation`
 Spec [0005](../specs/0005-live-tutor-conversation-gemini/index.md) · code in `bot/`, `app/src/`
 
