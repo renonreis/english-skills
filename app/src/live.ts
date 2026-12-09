@@ -2,22 +2,18 @@
 // the clocks, and how a voice level becomes a wave amplitude. No I/O here, so each rule is easy to check alone.
 
 /** Who has the floor while live (spec 0003, voice state machine). */
-export type Voice = "your-turn" | "listening" | "held" | "thinking" | "speaking";
+export type Voice = "your-turn" | "listening" | "thinking" | "speaking";
 
 /** The client events the voice state machine reads. */
-export type VoiceEvent = "user-started" | "user-stopped" | "bot-started" | "bot-stopped" | "turn-held" | "turn-resumed";
+export type VoiceEvent = "user-started" | "user-stopped" | "bot-started" | "bot-stopped";
 
 /** Next voice state; the last event wins on overlap, and talking over the tutor goes straight to listening. */
 export function nextVoice(voice: Voice, event: VoiceEvent): Voice {
   switch (event) {
     case "user-started":
       return "listening";
-    case "turn-held":
-      return voice === "listening" ? "held" : voice;
-    case "turn-resumed":
-      return voice === "held" ? "listening" : voice;
     case "user-stopped":
-      return voice === "listening" || voice === "held" ? "thinking" : voice;
+      return voice === "listening" ? "thinking" : voice;
     case "bot-started":
       return "speaking";
     case "bot-stopped":
@@ -71,11 +67,10 @@ export function levelFromSamples(samples: Float32Array): number {
   return clamp01((db + 60) / 60);
 }
 
-/** What the wave shows. The held turn is "listening" drawn dimmed. */
+/** What the wave shows. */
 export type WaveMode = "idle" | "listening" | "thinking" | "speaking";
 
-export const waveModeFor = (voice: Voice): WaveMode =>
-  voice === "your-turn" ? "idle" : voice === "held" ? "listening" : voice;
+export const waveModeFor = (voice: Voice): WaveMode => (voice === "your-turn" ? "idle" : voice);
 
 /** Wave speed per mode (spec 0003, VoiceWave). */
 export const waveSpeed = (mode: WaveMode) => (mode === "idle" ? 0.02 : mode === "thinking" ? 0.03 : 0.08);
