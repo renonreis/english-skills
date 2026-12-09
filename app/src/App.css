@@ -94,12 +94,17 @@
   line-height: var(--es-leading-body);
 }
 
+/* A compact main leaves a gap above the actions, as the Paper artboards do. */
+.es-scroll:has(.es-stage-compact) {
+  padding-bottom: var(--tq-space-2);
+}
+
 /* Compact: connecting, live, and after a talk while its turns are still on screen (spec 0007, AC-6, AC-7). */
 .es-stage-compact {
   flex: none;
   justify-content: flex-start;
   gap: var(--tq-space-3);
-  padding: var(--tq-space-2) 0 var(--tq-space-3);
+  padding: var(--tq-space-2) 0;
 }
 .es-stage-compact .es-wave {
   height: var(--es-wave-height-compact);
@@ -119,7 +124,7 @@
   display: none;
 }
 
-/* The stack takes what is left, at least 160 px, and is the only part that scrolls. */
+/* The stack takes what is left, at least 160 px with the Latest button (the stack itself gives way to it), and is the only part that scrolls. */
 .es-transcript {
   display: flex;
   flex: 1 1 0;
@@ -134,7 +139,7 @@
   flex-direction: column;
   gap: var(--tq-space-4);
   align-self: stretch;
-  min-height: 160px;
+  min-height: 0;
   padding: var(--tq-space-2) 0;
   overflow-y: auto;
   border-top: 1px solid var(--tq-color-border-default);
@@ -155,7 +160,7 @@
   flex: none;
   flex-direction: column;
   gap: var(--tq-space-3);
-  padding: var(--tq-space-2) 0 var(--tq-space-3);
+  padding: var(--tq-space-2) 0;
 }
 
 .es-bottom {

@@ -133,7 +133,7 @@ Show what you said and what the tutor said, turn by turn, as it happens, so you 
 - [ ] Build it: `/develop live transcript`
   - [x] The turn rule shared: `TurnTracker`, with the recorder moved onto it (AC-2, AC-3, AC-4, AC-8)
   - [x] The bot sends turns: `TurnFeed` and the `turn` message (AC-1, AC-8, AC-11)
-  - [ ] The design in Paper: compact live view, pending, cut off, Latest, after Stop (AC-6, AC-7)
+  - [x] The design in Paper: compact live view, pending, cut off, Latest, after Stop (AC-6, AC-7)
   - [x] The window keeps and draws turns: `live.ts`, `Transcript`, compact layout, follow the latest (AC-1, AC-2, AC-5, AC-6, AC-7, AC-9)
   - [ ] Accessibility and the verify walk (AC-10, AC-6)
 - [ ] Verify it: `/check verify live transcript`

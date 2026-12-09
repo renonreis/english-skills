@@ -50,7 +50,7 @@ The window uses your **Triquetra DS** tokens (`--tq-*`) with their dark values, 
 
 ## Screen pattern
 
-Every state uses the same frame, so nothing jumps. While a talk is on screen the layout is **compact**: the wave drops to 48 px (provisional, the Paper artboards set the final value), the state block is one line (label and title, no sentence), and the stack takes the rest of the window, at least 160 px. The echo notice and the engine error line sit under the stack, outside the part that scrolls. The Ready sentence is hidden while turns are on screen.
+Every state uses the same frame, so nothing jumps. While a talk is on screen the layout is **compact**: the wave drops to 48 px (as drawn in the Paper "Transcript" artboards), the state block is one line (mono label, then the title at 20/28 bold, no sentence), and the stack takes the rest of the window, at least 160 px (164 px at 360 × 480 with the echo notice). The Paper artboards for it are the "Transcript ·" row (tutor speaking, your turn waiting, cut off reply, scrolled up with Latest, Ready after Stop, 360 × 480 with the echo notice); the older live artboards with the caption are renamed "OLD caption". The echo notice and the engine error line sit under the stack, outside the part that scrolls. The Ready sentence is hidden while turns are on screen.
 
  header (English Skills, a mono tag, the pill) · stage, centered (the wave, then the state block: mono label, title, one line, and any notice) · while a talk is on screen (connecting, live, and after it while its turns remain), the transcript stack under a thin line, then any notice · the actions row at the bottom, always in the same place.
 
