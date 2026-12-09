@@ -82,12 +82,12 @@ Capture conventions from the real scaffolded project, then install lint, format,
 The few things the app keeps on disk: sessions, their turns (who said what, when), the scenario used, and the feedback produced. Release 1 keeps nothing; this shape must still fit history and feedback later without a rewrite.
 **Done when:** sessions, turns, scenarios, and feedback are defined with how they are stored locally, and later releases (transcript, feedback, history) fit without a breaking change.
 - [x] Design it (spec): `/architect data model`
-- [ ] Build it: `/develop data model`
-  - [ ] The store, schema 1, and its tests (AC-7, AC-9, AC-10)
-  - [ ] Config, health, and the probe: `HISTORY_PATH`, `/health` history, recovery at start (AC-6, AC-7, AC-8)
-  - [ ] Record each talk: `SessionRecorder` in the pipeline (AC-1 to AC-6)
+- [x] Build it: `/develop data model`
+  - [x] The store, schema 1, and its tests (AC-7, AC-9, AC-10)
+  - [x] Config, health, and the probe: `HISTORY_PATH`, `/health` history, recovery at start (AC-6, AC-7, AC-8)
+  - [x] Record each talk: `SessionRecorder` in the pipeline (AC-1 to AC-6)
 - [ ] Verify it: `/check verify data model`
-Spec [0006](../specs/0006-data-model/index.md)
+Spec [0006](../specs/0006-data-model/index.md) · code in `bot/src/tutor_bot/history.py`, `bot/`, `scripts/probe/run`
 
 ### 4. Design system & UI foundation · in-progress
 A compact window look: type, color, spacing, the start and stop control, a clear listening, thinking, and speaking state, and the transcript bubble. Designed in Paper.

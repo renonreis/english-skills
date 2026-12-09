@@ -8,7 +8,14 @@ from tutor_bot import config
 @pytest.fixture
 def env(monkeypatch):
     """A clean environment with only the spawn token set."""
-    for name in ("GEMINI_MODEL", "GEMINI_VOICE", "GEMINI_CONTEXT_TRIGGER_TOKENS", "BOT_PORT", "BOT_PARENT_PID"):
+    for name in (
+        "GEMINI_MODEL",
+        "GEMINI_VOICE",
+        "GEMINI_CONTEXT_TRIGGER_TOKENS",
+        "BOT_PORT",
+        "BOT_PARENT_PID",
+        "HISTORY_PATH",
+    ):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("BOT_TOKEN", "t0ken")
     return monkeypatch
@@ -113,3 +120,18 @@ def test_repr_holds_no_secret(env):
     c = config.load()
     assert "t0ken" not in repr(c)
     assert not hasattr(c, "api_key")
+
+
+def test_history_path(env, tmp_path):
+    assert config.load().history_path == config.default_history_path()
+    env.setenv("HISTORY_PATH", "off")
+    assert config.load().history_path is None
+    env.setenv("HISTORY_PATH", str(tmp_path / "h.sqlite3"))
+    assert config.load().history_path == tmp_path / "h.sqlite3"
+
+
+@pytest.mark.parametrize("raw", ["history.sqlite3", "/tmp/history.db", "~/history.sqlite3", "OFF"])
+def test_history_path_must_be_off_or_an_absolute_sqlite3_path(env, raw):
+    env.setenv("HISTORY_PATH", raw)
+    with pytest.raises(SystemExit, match="HISTORY_PATH must be off or an absolute path ending in .sqlite3"):
+        config.load()

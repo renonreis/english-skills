@@ -1,7 +1,7 @@
 # 0006. Session history in one SQLite file the bot writes
 
 **Date**: 2026-12-09
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 

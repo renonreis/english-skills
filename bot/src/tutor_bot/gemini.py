@@ -50,7 +50,8 @@ from pipecat.turns.user_turn_strategies import ExternalUserTurnStrategies
 from pipecat.workers.runner import WorkerRunner
 
 from .config import Config
-from .persona import PERSONA_V5
+from .history import FREE_TALK, History, SessionMeta, SessionRecorder, utc_iso
+from .persona import PERSONA_ID, PERSONA_V5
 
 # MINIMAL is set explicitly: Pipecat would otherwise force LOW. One constant to
 # move back to LOW if verify finds the recasts worse (spec 0004, neutral).
@@ -364,6 +365,7 @@ class EngineErrorWatch(BaseObserver):
         self._on_quota = on_quota
         self._cancel = cancel
         self._ending: asyncio.Task | None = None
+        self.code: str | None = None  # the engine_error code sent, once the talk is ending
 
     async def on_push_frame(self, data: FramePushed):
         frame = data.frame
@@ -371,7 +373,7 @@ class EngineErrorWatch(BaseObserver):
             return
         if data.source is not self._service or not gave_up(bool(frame.fatal), self._service.is_usable):
             return
-        code = classify_engine_error(frame.exception)
+        code = self.code = classify_engine_error(frame.exception)
         logger.warning(f"Gemini ended the talk ({code}): {frame.exception or frame.error}")
         self._ending = asyncio.create_task(self._end(code))
 
@@ -398,8 +400,9 @@ async def run_session(
     config: Config,
     api_key: str,
     on_quota: Callable[[], None],
+    history: History | None = None,
 ) -> None:
-    """One talk on Gemini Live, behind the same WebRTC transport as before."""
+    """One talk on Gemini Live, behind the same WebRTC transport as before; saved when `history` is given."""
     transport = SmallWebRTCTransport(
         webrtc_connection=connection,
         params=TransportParams(audio_in_enabled=True, audio_out_enabled=True),
@@ -419,15 +422,20 @@ async def run_session(
         if worker is not None:
             await worker.cancel()
 
+    engine_watch = EngineErrorWatch(llm, notify, on_quota, cancel)
+    recorder = SessionRecorder(history) if history is not None else None
+    observers: list[BaseObserver] = [GeminiTurnLog(), EchoWatch(notify), engine_watch]
     worker = PipelineWorker(
         pipeline,
         params=PipelineParams(enable_metrics=True, enable_usage_metrics=True),
-        observers=[GeminiTurnLog(), EchoWatch(notify), EngineErrorWatch(llm, notify, on_quota, cancel)],
+        observers=[*observers, recorder] if recorder is not None else observers,
     )
 
     @worker.rtvi.event_handler("on_client_ready")
     async def on_client_ready(_rtvi):
         logger.info(f"Session started on {config.gemini_model} (voice {config.gemini_voice})")
+        if recorder is not None:
+            await recorder.start(session_meta(config, time.time()))
         context.add_message({"role": "user", "content": GREETING_REQUEST})
         await worker.queue_frames([LLMRunFrame()])
 
@@ -438,4 +446,21 @@ async def run_session(
 
     runner = WorkerRunner(handle_sigint=False)
     await runner.add_workers(worker)
-    await runner.run()
+    try:
+        await runner.run()
+    finally:
+        if recorder is not None:
+            await recorder.finish(engine_watch.code or "stopped")
+
+
+def session_meta(config: Config, now: float) -> SessionMeta:
+    """What a saved session records about this talk (spec 0006); free talk until feature 7 (pure)."""
+    scenario_id, scenario_name = FREE_TALK
+    return SessionMeta(
+        started_at=utc_iso(now),
+        scenario_id=scenario_id,
+        scenario_name=scenario_name,
+        model=config.gemini_model,
+        voice=config.gemini_voice,
+        prompt=PERSONA_ID,
+    )

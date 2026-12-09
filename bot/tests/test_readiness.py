@@ -135,3 +135,24 @@ def test_poll_during_a_check_gets_loading_first():
     during, first = run(scenario())
     assert during == readiness.LOADING
     assert first["status"] == "ready"
+
+
+@pytest.mark.parametrize(
+    ("history", "expected"),
+    [(None, "off"), ("failure", "failed")],
+)
+def test_health_reports_history(monkeypatch, history, expected):
+    """/health carries `history` beside the readiness fields (spec 0006, AC-7, AC-8)."""
+    from fastapi.testclient import TestClient
+
+    from tutor_bot import server
+    from tutor_bot.history import HistoryFailure
+
+    async def ready(_config, _state):
+        return readiness.READY
+
+    monkeypatch.setattr(readiness, "health", ready)
+    app = server.create_app(Config(port=7999, token="tok"), None, HistoryFailure("x") if history else None)
+    with TestClient(app, base_url="http://127.0.0.1:7999") as client:
+        body = client.get("/health", headers={"authorization": "Bearer tok"}).json()
+    assert body == {**readiness.READY, "history": expected}

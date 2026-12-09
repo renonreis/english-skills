@@ -3,7 +3,8 @@
 # by macOS `say` into it over WebRTC, and print each `Gemini turn:` line and the
 # latency summary against AC-9. Close the app first. The bot reads your Gemini
 # key from the Keychain as in the app; the probe passes none. It uses the
-# internet and a little of your free tier.
+# internet and a little of your free tier. HISTORY_PATH=off keeps the probe's
+# synthetic talks out of your session history (spec 0006, AC-8).
 set -u
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 PY="$ROOT/bot/.venv/bin/python"
@@ -12,7 +13,7 @@ PORT=7861
 mkdir -p "$WORK"
 [ -f "$WORK/turns-say.wav" ] || "$PY" "$ROOT/scripts/probe/make_turns.py" "$WORK/turns-say.wav" || exit 1
 cd "$ROOT/bot"
-BOT_TOKEN=probe BOT_PORT=$PORT "$PY" -m tutor_bot > "$WORK/bot.log" 2>&1 &
+HISTORY_PATH=off BOT_TOKEN=probe BOT_PORT=$PORT "$PY" -m tutor_bot > "$WORK/bot.log" 2>&1 &
 BOT=$!
 # Wait for the bot to exit: one still shutting down writes into the next run's log.
 trap 'kill $BOT 2>/dev/null; wait $BOT 2>/dev/null' EXIT
