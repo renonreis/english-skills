@@ -9,6 +9,7 @@ import os
 import re
 from dataclasses import dataclass
 
+DEFAULT_PORT = 7860
 DEFAULT_GEMINI_MODEL = "gemini-4-live"
 DEFAULT_GEMINI_VOICE = "Kore"
 # Context compression starts once the talk passes this many tokens, so a long
@@ -69,17 +70,42 @@ def parse_trigger_tokens(raw: str | None) -> int:
     return value
 
 
+def parse_port(raw: str | None) -> int:
+    """The bot's TCP port; exits unless it is a whole number from 1 to 65535."""
+    if not raw:
+        return DEFAULT_PORT
+    try:
+        value = int(raw)
+    except ValueError:
+        raise SystemExit(f"BOT_PORT must be a whole number from 1 to 65535, not {raw!r}.") from None
+    if not 1 <= value <= 65535:
+        raise SystemExit(f"BOT_PORT must be from 1 to 65535, not {value}.")
+    return value
+
+
+def parse_parent_pid(raw: str | None) -> int | None:
+    """The spawning app's process id; none when unset, exits unless it is a whole number of 1 or more."""
+    if not raw:
+        return None
+    try:
+        value = int(raw)
+    except ValueError:
+        raise SystemExit(f"BOT_PARENT_PID must be a whole number of 1 or more, not {raw!r}.") from None
+    if value < 1:
+        raise SystemExit(f"BOT_PARENT_PID must be 1 or more, not {value}.")
+    return value
+
+
 def load() -> Config:
     """Build the one frozen Config from the environment; a bad value exits with its valid range."""
     token = os.getenv("BOT_TOKEN", "")
     if not token:
         raise SystemExit("BOT_TOKEN is required (the app sets it at spawn).")
-    parent = os.getenv("BOT_PARENT_PID")
     return Config(
-        port=int(os.getenv("BOT_PORT", "7860")),
+        port=parse_port(os.getenv("BOT_PORT")),
         token=token,
         gemini_model=parse_model(os.getenv("GEMINI_MODEL")),
         gemini_voice=parse_voice(os.getenv("GEMINI_VOICE")),
         context_trigger_tokens=parse_trigger_tokens(os.getenv("GEMINI_CONTEXT_TRIGGER_TOKENS")),
-        parent_pid=int(parent) if parent else None,
+        parent_pid=parse_parent_pid(os.getenv("BOT_PARENT_PID")),
     )
