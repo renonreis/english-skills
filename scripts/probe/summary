@@ -1,106 +1,61 @@
 #!/usr/bin/env python3
-"""Latency summary of a bot log (spec 0001, Value sourcing: probe summary).
+"""Latency summary of a bot log (spec 0004, AC-9).
 
 Usage: scripts/probe/summary LOG [N]
 
-Reads LOG in order and takes its last N `Turn timing` lines (all when N is
-left out). Finished turns answer to the latency budget; held turns (Smart Turn
-judged the sentence unfinished and waited) answer to the same ceiling once the
-wait is taken out. Every latency is `bot_speaking` plus VAD_STOP_SECS (0.2 s).
-The budget is TARGET_MEDIAN and CEILING when set (scripts/probe/run sets 2.0
-and 2.5 for a fallback engine), else 1.5 and 2.0.
-
-Then the pauses you resumed: how many lines carry a `longest pause` field, and
-the longest of them. Compare it with Smart Turn's wait (SMART_TURN_STOP_SECS,
-2.5 s by default) yourself: one within 0.5 s of it is a near miss. A pause that
-ended the turn never shows here, only in the heard text.
-
-The load average comes from LOAD when set (scripts/probe/run measures it
-before the bot starts), else from the `Session started (load average N.N)`
-line before each turn read (the highest counts). A rotated log is not
-followed: pass the older file yourself. Exits 1 when there are no turn lines.
+Reads LOG in order and takes its last N `Gemini turn:` lines (all when N is
+left out). Each line's latency runs from your last loud mic chunk to Sam's
+first reply audio. The target is a median of at most 1.5 s and a maximum of at
+most 2.0 s. Lines with `latency n/a` (no loud chunk inside the turn) are
+counted and listed, not timed. A rotated log is not followed: pass the older
+file yourself. Exits 1 when there are no turn lines, 0 otherwise.
 """
 
-import os
 import re
 import statistics
 import sys
 
-QUIET_LOAD = 4.0
-SESSION = re.compile(r"Session started \(load average ([\d.]+)\)")
-STAGE = re.compile(r"(\w+) \+([\d.]+)s")
-LONGEST = re.compile(r"; longest pause ([\d.]+)s \((\d+) resumed\)")
+TARGET_MEDIAN = 1.5
+CEILING = 2.0
+LATENCY = re.compile(r"Gemini turn: latency (?:([\d.]+)s|n/a)")
 
 
 def main() -> int:
+    """Print the summary for the log named on the command line."""
     if len(sys.argv) not in (2, 3):
         print(__doc__.strip().splitlines()[2], file=sys.stderr)
         return 2
     last_n = int(sys.argv[2]) if len(sys.argv) == 3 else None
-    stop = float(os.getenv("VAD_STOP_SECS", "0.2"))
-    target_median = float(os.getenv("TARGET_MEDIAN", "1.5"))
-    ceiling = float(os.getenv("CEILING", "2.0"))
-
-    turns: list[tuple[str, float | None]] = []  # (line, load of its session)
-    session_load: float | None = None
     with open(sys.argv[1], encoding="utf-8", errors="replace") as log:
-        for line in log:
-            if m := SESSION.search(line):
-                session_load = float(m.group(1))
-            elif "Turn timing" in line:
-                turns.append((line, session_load))
+        lines = [line.rstrip() for line in log if "Gemini turn:" in line]
     if last_n is not None:
-        turns = turns[-last_n:] if last_n > 0 else []
-    if not turns:
+        lines = lines[-last_n:] if last_n > 0 else []
+    if not lines:
         print("no turns measured")
         return 1
 
-    finished: list[float] = []
-    held: list[tuple[float, float]] = []  # (wait taken out, total)
-    pauses = [float(m.group(1)) for line, _ in turns if (m := LONGEST.search(line))]
-    for line, _ in turns:
-        stages = dict((k, float(v)) for k, v in STAGE.findall(line.split('; heard: "')[0]))
-        if "bot_speaking" not in stages:
-            continue
-        total = stages["bot_speaking"] + stop
-        if "Turn timing (held):" in line:
-            first = stages.get("stt_final", stages.get("stt"))
-            wait = stages["turn_end"] - first if first is not None and "turn_end" in stages else 0.0
-            held.append((total - wait, total))
+    timed: list[float] = []
+    untimed: list[str] = []
+    for line in lines:
+        m = LATENCY.search(line)
+        if m and m.group(1):
+            timed.append(float(m.group(1)))
         else:
-            finished.append(total)
+            untimed.append(line)
 
-    m = len(turns)
-    if finished:
+    total = len(lines)
+    if timed:
+        median, worst = statistics.median(timed), max(timed)
+        verdict = "PASS" if median <= TARGET_MEDIAN and worst <= CEILING else "FAIL"
         print(
-            f"finished {len(finished)} of {m}, median {statistics.median(finished):.2f} s, "
-            f"worst {max(finished):.2f} s (target median <= {target_median}, ceiling {ceiling})"
+            f"timed {len(timed)} of {total}, median {median:.2f} s, worst {worst:.2f} s "
+            f"(target median <= {TARGET_MEDIAN}, max <= {CEILING}): {verdict}"
         )
     else:
-        print(f"finished 0 of {m}")
-    if held:
-        print(
-            f"held {len(held)} of {m}, worst {max(h[0] for h in held):.2f} s with the wait taken out "
-            f"(ceiling {ceiling}), worst total {max(h[1] for h in held):.2f} s"
-        )
-    else:
-        print(f"held 0 of {m}")
-    if pauses:
-        print(f"pauses resumed in {len(pauses)} of {m} turns, longest {max(pauses):.2f} s")
-    else:
-        print(f"pauses resumed in 0 of {m} turns")
-
-    if os.getenv("LOAD"):
-        load: float | None = float(os.environ["LOAD"])
-    else:
-        loads = [s for _, s in turns if s is not None]
-        load = max(loads) if loads else None
-    if load is None:
-        print("load average not recorded")
-    elif load >= QUIET_LOAD:
-        print(f"load average {load:.1f}, NOT COUNTED (load average {load:.1f} >= {QUIET_LOAD:g})")
-    else:
-        print(f"load average {load:.1f}")
+        print(f"timed 0 of {total}")
+    print(f"latency n/a in {len(untimed)} of {total}")
+    for line in untimed:
+        print(f"   {line}")
     return 0
 
 

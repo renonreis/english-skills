@@ -37,8 +37,6 @@ jobs:
       - name: Bot tests
         working-directory: bot
         run: .venv/bin/pytest
-      - name: Turn timer check
-        run: bot/.venv/bin/python scripts/probe/check_turn_timer.py
       - name: Build the window code
         run: pnpm --dir app build
       - name: Clippy

@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Counts how often the stored Gemini API key appears in the bot's logs
+# (spec 0004, AC-2). Prints only counts, never the key: 0 everywhere is a pass.
+set -euo pipefail
+
+LOGS=("$HOME"/Library/Logs/english-skills/bot.log*)
+KEY="$(/usr/bin/security find-generic-password -s english-skills -a gemini_api_key -w 2>/dev/null)" || {
+  echo "No key in the Keychain: run scripts/setup --key first." >&2
+  exit 1
+}
+TOTAL=0
+for log in "${LOGS[@]}"; do
+  [ -f "$log" ] || continue
+  # The pattern comes through a pipe (printf is a shell builtin), so the key
+  # never shows in any process's argument list.
+  count="$(grep -cF -f <(printf '%s\n' "$KEY") "$log" || true)"
+  echo "$count  $log"
+  TOTAL=$((TOTAL + count))
+done
+unset KEY
+echo "$TOTAL matches"
+[ "$TOTAL" -eq 0 ]

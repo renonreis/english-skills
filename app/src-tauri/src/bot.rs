@@ -1,4 +1,4 @@
-//! The voice bot as a child process (spec 0001, lifecycle).
+//! The voice bot as a child process (spec 0001, lifecycle; spec 0004, its env).
 //!
 //! At launch: pick a free loopback port and a random token, spawn the bot's
 //! venv python in its own process group, and send its output to a rotated log
@@ -22,17 +22,14 @@ const LOG_MAX_BYTES: u64 = 5 * 1024 * 1024;
 const LOG_KEEP: usize = 3;
 const KILL_GRACE: Duration = Duration::from_secs(3);
 
+/// What scripts/setup wrote; keys from an older setup (ollama, llm_model, ...) are ignored.
 #[derive(Deserialize)]
 struct SetupConfig {
     repo: PathBuf,
     python: PathBuf,
-    ollama: Option<PathBuf>,
-    // Optional, so a config.toml from an older setup still loads.
-    llm_model: Option<String>,
-    stt_engine: Option<String>,
-    tts_engine: Option<String>,
-    tts_model: Option<String>,
-    tts_voice: Option<String>,
+    // Optional: the bot falls back to its defaults (gemini-4-live, Kore).
+    gemini_model: Option<String>,
+    gemini_voice: Option<String>,
 }
 
 /// What the window needs to reach the bot, or why it cannot.
@@ -143,28 +140,21 @@ impl Bot {
             .env("BOT_PORT", port.to_string())
             .env("BOT_TOKEN", &token)
             .env("BOT_PARENT_PID", std::process::id().to_string())
-            .env("HF_HUB_OFFLINE", "1")
             .stdin(Stdio::null())
             .stdout(out)
             .stderr(err)
             // Its own process group, so quitting kills the bot and anything it started.
             .process_group(0);
-        // The engines and models setup downloaded; an app opened from Finder
-        // inherits none of your terminal's variables (spec 0001, value sourcing).
+        // The model and voice from config.toml; an app opened from Finder
+        // inherits none of your terminal's variables (spec 0004, value sourcing).
+        // The API key is never passed: the bot reads it from the Keychain.
         for (var, value) in [
-            ("LLM_MODEL", setup.llm_model),
-            ("STT_ENGINE", setup.stt_engine),
-            ("TTS_ENGINE", setup.tts_engine),
-            ("TTS_MODEL", setup.tts_model),
-            ("TTS_VOICE", setup.tts_voice),
+            ("GEMINI_MODEL", setup.gemini_model),
+            ("GEMINI_VOICE", setup.gemini_voice),
         ] {
             if let Some(value) = value.filter(|v| !v.is_empty()) {
                 cmd.env(var, value);
             }
-        }
-        // The bot runs its own private Ollama server from this binary (spec 0001).
-        if let Some(ollama) = setup.ollama.filter(|p| !p.as_os_str().is_empty()) {
-            cmd.env("OLLAMA_BIN", ollama);
         }
         let child = cmd
             .spawn()

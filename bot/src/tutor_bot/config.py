@@ -1,116 +1,85 @@
-"""Runtime configuration, read once from the environment.
+"""Runtime configuration, read once from the environment (spec 0004).
 
-The app sets BOT_PORT and BOT_TOKEN at spawn. Everything else has a default
-that matches bot/models.md and spec 0001.
+The app sets BOT_PORT, BOT_TOKEN, BOT_PARENT_PID, GEMINI_MODEL, and
+GEMINI_VOICE at spawn. Everything else has a default. The Gemini API key is
+never part of this: the bot reads it from the Keychain (`keychain.py`).
 """
 
 import os
+import re
 from dataclasses import dataclass
 
-# GGUF build: its llama.cpp runner can turn the prompt cache off (spec 0001, memory fix).
-DEFAULT_LLM_MODEL = "qwen3.5:4b-q4_K_M"
-PARAKEET_REPO = "mlx-community/parakeet-tdt-0.6b-v2"
-WHISPER_REPO = "mlx-community/whisper-large-v3-turbo-q4"
-STT_ENGINES = ("parakeet", "whisper")
-# Phonon streams from the private Ollama (spec 0001, speech model spike);
-# Kokoro is the fallback. Per engine defaults: (model tag, voice). Freya is in
-# `phonon:latest` only (31M English plus Gradium's voice pack; `phonon:31m-en`
-# has just `default`); scripts/setup checks its license is Apache after a pull.
-TTS_ENGINES = ("phonon", "kokoro")
-TTS_DEFAULTS: dict[str, tuple[str | None, str]] = {
-    "phonon": ("phonon:latest", "Freya"),
-    "kokoro": (None, "af_heart"),
-}
-
-# How long Smart Turn waits in silence after a sentence it judges unfinished
-# (spec 0001). Pipecat's own default is 3 s; with a learner's real voice most
-# held sentences were already finished, so the wait went to 2 s (Smart Turn
-# wait revision), then to 2.5 s when a pause to find a word came within 0.1 s
-# of it (Smart Turn wait raise). It stops there: a pause near 2.5 s calls for a
-# better turn end check, not a longer wait. It is set here so an upgrade cannot
-# change it unnoticed. Past 5 s the user aggregator ends the turn anyway (its
-# user_turn_stop_timeout), so the range stops below that.
-SMART_TURN_STOP_SECS = 2.5
-SMART_TURN_STOP_RANGE = (0.5, 4.0)
-
-SYSTEM_PROMPT = (
-    "You are Sam, a friendly English conversation partner for a Brazilian adult "
-    "who is practicing spoken English. Keep every reply short: one to three "
-    "sentences, then a question that keeps the conversation going. Your words are "
-    "spoken aloud, so never use lists, markdown, emojis, or symbols. When the learner "
-    "makes a grammar or word choice mistake, do not point it out or explain it; "
-    "instead, naturally repeat their idea back the correct way inside your reply "
-    "(a recast), then continue the conversation."
-)
-
-
-def _float(name: str, default: float) -> float:
-    raw = os.getenv(name)
-    return float(raw) if raw else default
+DEFAULT_GEMINI_MODEL = "gemini-4-live"
+DEFAULT_GEMINI_VOICE = "Kore"
+# Context compression starts once the talk passes this many tokens, so a long
+# talk stays inside the free tier's per minute token limit (spec 0004, AC-7).
+DEFAULT_CONTEXT_TRIGGER_TOKENS = 8000
+CONTEXT_TRIGGER_RANGE = (4000, 32000)
+_VOICE_PATTERN = re.compile(r"[A-Za-z]+")
 
 
 @dataclass(frozen=True)
 class Config:
+    """Everything the bot reads from its environment, checked at start."""
+
     port: int
     token: str
-    ollama_bin: str | None
-    llm_model: str
-    tts_engine: str
-    tts_model: str | None  # an Ollama tag for Phonon; None for Kokoro
-    tts_voice: str
-    stt_engine: str
-    parakeet_repo: str
-    whisper_repo: str
-    vad_confidence: float
-    vad_start_secs: float
-    vad_stop_secs: float
-    vad_min_volume: float
-    smart_turn_stop_secs: float
-    parent_pid: int | None
+    gemini_model: str = DEFAULT_GEMINI_MODEL
+    gemini_voice: str = DEFAULT_GEMINI_VOICE
+    context_trigger_tokens: int = DEFAULT_CONTEXT_TRIGGER_TOKENS
+    parent_pid: int | None = None
 
-    @property
-    def models(self) -> list[str]:
-        """The Ollama models this engine choice needs warm: chat, then Phonon."""
-        return [self.llm_model] + ([self.tts_model] if self.tts_model else [])
+    def __repr__(self) -> str:
+        # The spawn token is a secret too: never print it.
+        return (
+            f"Config(port={self.port}, gemini_model={self.gemini_model!r}, gemini_voice={self.gemini_voice!r}, "
+            f"context_trigger_tokens={self.context_trigger_tokens}, parent_pid={self.parent_pid})"
+        )
 
-    @property
-    def stt_repo(self) -> str:
-        """The Hugging Face repo of the selected speech to text model."""
-        return self.parakeet_repo if self.stt_engine == "parakeet" else self.whisper_repo
+
+def parse_model(raw: str | None) -> str:
+    """The Gemini model id; exits unless it starts with `gemini-`."""
+    model = (raw or DEFAULT_GEMINI_MODEL).strip()
+    if not model.startswith("gemini-"):
+        raise SystemExit(f"GEMINI_MODEL must start with gemini-, not {model!r}. Fix gemini_model in config.toml.")
+    return model
+
+
+def parse_voice(raw: str | None) -> str:
+    """The Gemini voice name; exits unless it is letters only."""
+    voice = (raw if raw is not None else DEFAULT_GEMINI_VOICE).strip()
+    if not _VOICE_PATTERN.fullmatch(voice):
+        raise SystemExit(f"GEMINI_VOICE must be a voice name in letters only, like Kore, not {voice!r}.")
+    return voice
+
+
+def parse_trigger_tokens(raw: str | None) -> int:
+    """The context compression trigger; exits outside 4,000 to 32,000."""
+    low, high = CONTEXT_TRIGGER_RANGE
+    if not raw:
+        return DEFAULT_CONTEXT_TRIGGER_TOKENS
+    try:
+        value = int(raw)
+    except ValueError:
+        raise SystemExit(
+            f"GEMINI_CONTEXT_TRIGGER_TOKENS must be a whole number from {low} to {high}, not {raw!r}."
+        ) from None
+    if not low <= value <= high:
+        raise SystemExit(f"GEMINI_CONTEXT_TRIGGER_TOKENS must be from {low} to {high}, not {value}.")
+    return value
 
 
 def load() -> Config:
+    """Build the one frozen Config from the environment; a bad value exits with its valid range."""
     token = os.getenv("BOT_TOKEN", "")
     if not token:
         raise SystemExit("BOT_TOKEN is required (the app sets it at spawn).")
     parent = os.getenv("BOT_PARENT_PID")
-    stt_engine = os.getenv("STT_ENGINE", "parakeet")
-    if stt_engine not in STT_ENGINES:
-        raise SystemExit(f"STT_ENGINE must be one of {', '.join(STT_ENGINES)}, not {stt_engine!r}.")
-    tts_engine = os.getenv("TTS_ENGINE", "phonon")
-    if tts_engine not in TTS_ENGINES:
-        raise SystemExit(f"TTS_ENGINE must be one of {', '.join(TTS_ENGINES)}, not {tts_engine!r}.")
-    default_tts_model, default_tts_voice = TTS_DEFAULTS[tts_engine]
-    smart_turn_stop_secs = _float("SMART_TURN_STOP_SECS", SMART_TURN_STOP_SECS)
-    low, high = SMART_TURN_STOP_RANGE
-    if not low <= smart_turn_stop_secs <= high:
-        raise SystemExit(f"SMART_TURN_STOP_SECS must be between {low} and {high} seconds, not {smart_turn_stop_secs}.")
     return Config(
         port=int(os.getenv("BOT_PORT", "7860")),
         token=token,
-        # The app passes the path from config.toml; else ollama is looked up on PATH.
-        ollama_bin=os.getenv("OLLAMA_BIN") or None,
-        llm_model=os.getenv("LLM_MODEL", DEFAULT_LLM_MODEL),
-        tts_engine=tts_engine,
-        tts_model=(os.getenv("TTS_MODEL") or default_tts_model) if tts_engine == "phonon" else None,
-        tts_voice=os.getenv("TTS_VOICE") or default_tts_voice,
-        stt_engine=stt_engine,
-        parakeet_repo=os.getenv("PARAKEET_REPO", PARAKEET_REPO),
-        whisper_repo=os.getenv("WHISPER_REPO", WHISPER_REPO),
-        vad_confidence=_float("VAD_CONFIDENCE", 0.7),
-        vad_start_secs=_float("VAD_START_SECS", 0.2),
-        vad_stop_secs=_float("VAD_STOP_SECS", 0.2),
-        vad_min_volume=_float("VAD_MIN_VOLUME", 0.6),
-        smart_turn_stop_secs=smart_turn_stop_secs,
+        gemini_model=parse_model(os.getenv("GEMINI_MODEL")),
+        gemini_voice=parse_voice(os.getenv("GEMINI_VOICE")),
+        context_trigger_tokens=parse_trigger_tokens(os.getenv("GEMINI_CONTEXT_TRIGGER_TOKENS")),
         parent_pid=int(parent) if parent else None,
     )

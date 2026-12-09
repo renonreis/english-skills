@@ -1,0 +1,12 @@
+{
+  "_about": "Close codes and reasons the Gemini Live socket ends a talk with (spec 0004). Code and reason text only, never a key. source: captured = seen from Google on 2026-12-09; synthetic = what google-genai 3.8 raises when the socket drops with no server reason; documented = the reason Google documents, not yet captured (replace it when verify meets one).",
+  "samples": [
+    {"source": "captured", "code": 1007, "reason": "API key not valid. Please pass a valid API key.", "expected": "gemini_key_invalid"},
+    {"source": "synthetic", "code": 1006, "reason": "Abnormal closure.", "expected": "internet"},
+    {"source": "documented", "code": 1011, "reason": "RESOURCE_EXHAUSTED: You exceeded your current quota, please check your plan and billing details.", "expected": "gemini_quota"},
+    {"source": "documented", "code": 1008, "reason": "Rate limit exceeded. Please try again later.", "expected": "gemini_quota"},
+    {"source": "documented", "code": 1008, "reason": "PERMISSION_DENIED: The caller does not have permission.", "expected": "gemini_key_invalid"},
+    {"source": "documented", "code": 1011, "reason": "Internal error encountered.", "expected": "gemini_error"},
+    {"source": "documented", "code": 1008, "reason": "models/gemini-9-live is not found for API version v1beta.", "expected": "gemini_error"}
+  ]
+}

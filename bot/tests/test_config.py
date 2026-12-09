@@ -1,65 +1,72 @@
-"""Config is read once at start and fails early on a bad value (AGENTS.md rules, spec 0001)."""
+"""config.load() range checks and the Config repr (spec 0004)."""
 
 import pytest
 
 from tutor_bot import config
 
-ENV_NAMES = (
-    "BOT_TOKEN",
-    "BOT_PORT",
-    "BOT_PARENT_PID",
-    "STT_ENGINE",
-    "TTS_ENGINE",
-    "TTS_MODEL",
-    "TTS_VOICE",
-    "SMART_TURN_STOP_SECS",
-)
 
-
-@pytest.fixture(autouse=True)
-def clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Start every test from the defaults, with only the token the app always sets."""
-    for name in ENV_NAMES:
+@pytest.fixture
+def env(monkeypatch):
+    """A clean environment with only the spawn token set."""
+    for name in ("GEMINI_MODEL", "GEMINI_VOICE", "GEMINI_CONTEXT_TRIGGER_TOKENS", "BOT_PORT", "BOT_PARENT_PID"):
         monkeypatch.delenv(name, raising=False)
-    monkeypatch.setenv("BOT_TOKEN", "t")
+    monkeypatch.setenv("BOT_TOKEN", "t0ken")
+    return monkeypatch
 
 
-def test_defaults_match_spec_0001() -> None:
-    loaded = config.load()
-    assert loaded.stt_engine == "parakeet"
-    assert loaded.tts_engine == "phonon"
-    assert loaded.smart_turn_stop_secs == 2.5
-    assert loaded.models == [config.DEFAULT_LLM_MODEL, loaded.tts_model]
+def test_defaults(env):
+    c = config.load()
+    assert (c.gemini_model, c.gemini_voice, c.context_trigger_tokens) == ("gemini-4-live", "Kore", 8000)
 
 
-def test_kokoro_needs_no_ollama_speech_model(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("TTS_ENGINE", "kokoro")
-    loaded = config.load()
-    assert loaded.tts_model is None
-    assert loaded.models == [config.DEFAULT_LLM_MODEL]
-
-
-def test_missing_token_exits(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("BOT_TOKEN")
-    with pytest.raises(SystemExit, match="BOT_TOKEN is required"):
+def test_token_required(env):
+    env.delenv("BOT_TOKEN")
+    with pytest.raises(SystemExit, match="BOT_TOKEN"):
         config.load()
 
 
-@pytest.mark.parametrize(("name", "value"), [("STT_ENGINE", "nope"), ("TTS_ENGINE", "nope")])
-def test_unknown_engine_exits_naming_the_choices(monkeypatch: pytest.MonkeyPatch, name: str, value: str) -> None:
-    monkeypatch.setenv(name, value)
-    with pytest.raises(SystemExit, match=f"{name} must be one of"):
+def test_values_from_env(env):
+    env.setenv("GEMINI_MODEL", "gemini-3.8-live")
+    env.setenv("GEMINI_VOICE", "Puck")
+    env.setenv("GEMINI_CONTEXT_TRIGGER_TOKENS", "16000")
+    c = config.load()
+    assert (c.gemini_model, c.gemini_voice, c.context_trigger_tokens) == ("gemini-3.8-live", "Puck", 16000)
+
+
+@pytest.mark.parametrize("model", ["gpt-4o", "models/gemini-4-live", " live"])
+def test_model_must_start_with_gemini(env, model):
+    env.setenv("GEMINI_MODEL", model)
+    with pytest.raises(SystemExit, match="gemini-"):
         config.load()
 
 
-@pytest.mark.parametrize("value", ["0", "0.4", "4.1", "9"])
-def test_smart_turn_wait_out_of_range_exits(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
-    monkeypatch.setenv("SMART_TURN_STOP_SECS", value)
-    with pytest.raises(SystemExit, match="between 0.5 and 4.0 seconds"):
+@pytest.mark.parametrize("voice", ["", "Kore 2", "Ko-re", "kore!"])
+def test_voice_letters_only(env, voice):
+    env.setenv("GEMINI_VOICE", voice)
+    with pytest.raises(SystemExit, match="letters only"):
         config.load()
 
 
-@pytest.mark.parametrize("value", ["0.5", "1.5", "4.0"])
-def test_smart_turn_wait_in_range_is_kept(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
-    monkeypatch.setenv("SMART_TURN_STOP_SECS", value)
-    assert config.load().smart_turn_stop_secs == float(value)
+@pytest.mark.parametrize("raw", ["3999", "32001", "0", "-8000"])
+def test_trigger_out_of_range(env, raw):
+    env.setenv("GEMINI_CONTEXT_TRIGGER_TOKENS", raw)
+    with pytest.raises(SystemExit, match="from 4000 to 32000"):
+        config.load()
+
+
+@pytest.mark.parametrize("raw", ["4000", "32000"])
+def test_trigger_edges(env, raw):
+    env.setenv("GEMINI_CONTEXT_TRIGGER_TOKENS", raw)
+    assert config.load().context_trigger_tokens == int(raw)
+
+
+def test_trigger_not_a_number(env):
+    env.setenv("GEMINI_CONTEXT_TRIGGER_TOKENS", "8k")
+    with pytest.raises(SystemExit, match="whole number"):
+        config.load()
+
+
+def test_repr_holds_no_secret(env):
+    c = config.load()
+    assert "t0ken" not in repr(c)
+    assert not hasattr(c, "api_key")

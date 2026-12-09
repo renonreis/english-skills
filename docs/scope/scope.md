@@ -58,12 +58,12 @@ Replace the local voice pipeline with Gemini Live (`gemini-4-live`), behind the 
 It runs at Beta because it brings a secret, an outside service, and limits that can end a session.
 **Done when:** Start talks to Gemini Live with your key, read from a place you set and never logged. Without a key, without the internet, or at a free tier limit, the window says so plainly with the fix. Setup no longer downloads local models, and the app keeps no local speech or chat model.
 - [x] Design it (spec): `/architect gemini live engine`
-- [ ] Build it: `/develop gemini live engine`
-  - [ ] A talk on Gemini, keyed from the Keychain (AC-1, AC-2, AC-7, AC-8)
-  - [ ] Setup and the app shell: Keychain step, config.toml, Rust spawn (AC-2, AC-12)
-  - [ ] Health and failures: model check, error codes, Disconnected reason, echo notice, window copy (AC-3, AC-4, AC-5, AC-6, AC-11, AC-14)
-  - [ ] Remove the local engine: Ollama, Parakeet, Phonon, Smart Turn, their deps (AC-12)
-  - [ ] Turn log and the `say` probe (AC-9, AC-10, AC-13)
+- [x] Build it: `/develop gemini live engine`
+  - [x] A talk on Gemini, keyed from the Keychain (AC-1, AC-2, AC-7, AC-8)
+  - [x] Setup and the app shell: Keychain step, config.toml, Rust spawn (AC-2, AC-12)
+  - [x] Health and failures: model check, error codes, Disconnected reason, echo notice, window copy (AC-3, AC-4, AC-5, AC-6, AC-11, AC-14)
+  - [x] Remove the local engine: Ollama, Parakeet, Phonon, Smart Turn, their deps (AC-12)
+  - [x] Turn log and the `say` probe (AC-9, AC-10, AC-13)
 - [ ] Verify it: `/check verify gemini live engine`
 - [ ] Test it: `/test gemini live engine`
 Spec [0004](../specs/0004-gemini-live-engine/index.md) · code in `bot/`, `app/`, `scripts/`

@@ -1,10 +1,16 @@
 """Play a WAV into the bot over WebRTC, the way the window does.
 
+Like the window, it sends the RTVI `client-ready` message once the data
+channel opens: the bot greets on it, and Gemini Live takes mic audio only
+after that first context (spec 0004, AC-13).
+
 Usage: client.py PORT TOKEN SECONDS WAV
 """
 
 import asyncio
+import json
 import sys
+import uuid
 
 import httpx
 from aiortc import RTCPeerConnection, RTCSessionDescription
@@ -19,7 +25,13 @@ async def main(port: int, token: str, secs: float, wav: str) -> None:
     pc.addTransceiver("video", direction="recvonly")
     sink = MediaBlackhole()
     pc.on("track", sink.addTrack)
-    pc.createDataChannel("chat")
+    channel = pc.createDataChannel("chat")
+
+    @channel.on("open")
+    def on_open():
+        ready = {"label": "rtvi-ai", "type": "client-ready", "id": uuid.uuid4().hex[:8], "data": {"version": "2.4.0"}}
+        channel.send(json.dumps(ready))
+
     await pc.setLocalDescription(await pc.createOffer())
     async with httpx.AsyncClient() as client:
         r = await client.post(

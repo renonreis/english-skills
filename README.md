@@ -1,14 +1,14 @@
 # English Skills
 
-A small macOS app for practicing spoken English with a friendly tutor, fully offline. You talk; the tutor answers out loud and, when you make a mistake, repeats your idea back the right way.
+A small macOS app for practicing spoken English with a friendly tutor. You talk; the tutor answers out loud and, when you make a mistake, repeats your idea back the right way.
 
-Everything runs on your Mac: a Python voice bot (Pipecat) listens, thinks, and speaks, behind a small Tauri window that owns the microphone and speaker. Design: [spec 0001](docs/specs/0001-stack-architecture/index.md).
+A Python voice bot (Pipecat) sends your voice to Google's Gemini Live, which hears you, answers, and speaks, behind a small Tauri window that owns the microphone and speaker. It needs the internet and a Gemini API key; on the free tier Google may use what you say to improve its products. Design: [spec 0001](docs/specs/0001-stack-architecture/index.md) and [spec 0004](docs/specs/0004-gemini-live-engine/index.md).
 
 ## Run it
 
-You need macOS on Apple Silicon, [uv](https://docs.astral.sh/uv/), [Ollama](https://ollama.com) 0.40.9 or newer (the tutor's voice runs on it), Rust, and pnpm.
+You need macOS on Apple Silicon, [uv](https://docs.astral.sh/uv/), Rust, pnpm, and a Gemini API key from [Google AI Studio](https://aistudio.google.com/apikey).
 
-1. Install Ollama, then run the one time setup (downloads about 9 GB of models). You do not need to keep Ollama running: the app starts its own private Ollama server and stops it when you quit. If you set up before the tutor's voice moved to Phonon (2026-12-03), run setup again once: it pulls the voice and records the engines in the app's config.
+1. Run the one time setup. It asks for your key once, in a hidden prompt, and stores it in your Keychain. Run `scripts/setup --key` to replace it.
 
    ```bash
    scripts/setup
@@ -23,11 +23,10 @@ You need macOS on Apple Silicon, [uv](https://docs.astral.sh/uv/), [Ollama](http
 
 3. Wait for "Ready", press Start talking, and say hello.
 
-Logs live in `~/Library/Logs/english-skills/`. The models and how to switch them are in [bot/models.md](bot/models.md).
+Logs live in `~/Library/Logs/english-skills/`; the key never appears in them (`scripts/check-key-not-logged` checks). The model, the voice, and how to change them are in [bot/models.md](bot/models.md).
 
 ## Credits
 
-- Speech to text: Parakeet TDT 0.6B v2 by NVIDIA, CC-BY-4.0 ([model card](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2)), through [parakeet-mlx](https://github.com/senstella/parakeet-mlx).
-- Text to speech: Phonon 31M English and its English voices by Gradium, Apache 2.0 ([model](https://huggingface.co/gradium/phonon-31m-en)), served by Ollama (`phonon:latest`). Fallback: [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) through kokoro-onnx.
+- Voice engine: [Gemini Live](https://ai.google.dev/gemini-api/docs/live) by Google.
 - Voice pipeline: [Pipecat](https://github.com/pipecat-ai/pipecat).
 - The idea of a live voice mode came from [locally-uncensored](https://github.com/PurpleDoubleD/locally-uncensored); no code was copied from it.

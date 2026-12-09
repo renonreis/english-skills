@@ -1,7 +1,7 @@
 [project]
 name = "tutor-bot"
 version = "0.1.0"
-description = "Local voice pipeline for the English Skills tutor (spec 0001)"
+description = "Gemini Live voice bot for the English Skills tutor (spec 0004)"
 readme = "README.md"
 authors = [
     { name = "Renon Reis", email = "renon@renon.com.br" }
@@ -9,10 +9,9 @@ authors = [
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "fastapi>=0.165.0",
-    "pipecat-ai[kokoro,local-smart-turn,mlx-whisper,openai,runner,webrtc,whisper]==1.17.0",
+    "pipecat-ai[google,runner,webrtc]==1.17.0",
     "httpx>=0.28",
     "uvicorn>=0.55.0",
-    "parakeet-mlx>=0.4",
 ]
 
 [project.scripts]
