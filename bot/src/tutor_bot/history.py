@@ -27,17 +27,10 @@ from pathlib import Path
 from typing import Any, TypeVar
 
 from loguru import logger
-from pipecat.frames.frames import (
-    BotStartedSpeakingFrame,
-    BotStoppedSpeakingFrame,
-    InterruptionFrame,
-    TranscriptionFrame,
-    TTSTextFrame,
-    UserStartedSpeakingFrame,
-    UserStoppedSpeakingFrame,
-)
+from pipecat.frames.frames import TranscriptionFrame
 from pipecat.observers.base_observer import BaseObserver, FramePushed
-from pipecat.processors.frame_processor import FrameDirection
+
+from .turns import LEARNER, TUTOR, Turn, TurnTracker
 
 _T = TypeVar("_T")
 
@@ -455,38 +448,13 @@ def open_history(path: Path) -> History | HistoryFailure:
 # Recording a talk
 
 
-@dataclass
-class OpenTurn:
-    """A turn being recorded: its order, start time, words so far, and row once written."""
-
-    seq: int
-    at: str
-    texts: list[str] = field(default_factory=list)
-    row_id: int | None = None
-    interrupted: bool = False
-
-
-def joined(texts: list[str]) -> str:
-    """The words of a turn as one line (pure)."""
-    return " ".join(texts)
-
-
-def learner_target(speaking: OpenTurn | None, last: OpenTurn | None) -> OpenTurn | None:
-    """Which turn of yours a transcript belongs to: the one you are in, else your last one (pure).
-
-    Gemini can send your words after Sam has started to answer; they still
-    belong to the turn you just finished, not to the next one (spec 0006, AC-2).
-    """
-    return speaking if speaking is not None else last
-
-
 class SessionRecorder(BaseObserver):
     """Writes one talk into the history as it happens (spec 0006).
 
-    Your turn opens at UserStartedSpeaking and its row is written at its first
-    transcript text; Sam's turn opens at BotStartedSpeaking (or its first text)
-    and is written at BotStoppedSpeaking. Turns are numbered in the order they
-    started. A write error is logged and the talk goes on.
+    The turns come from a `TurnTracker` (spec 0007), the same rule the window's
+    `TurnFeed` uses. Your turn's row is written at its first words and grows with
+    the later ones; Sam's turn is written whole when it closes. Turns are
+    numbered in the order they started. A write error is logged and the talk goes on.
     """
 
     def __init__(self, history: History, clock: Callable[[], float] = time.time):
@@ -494,10 +462,9 @@ class SessionRecorder(BaseObserver):
         self._history = history
         self._clock = clock
         self._session_id: int | None = None
-        self._seq = 0
-        self._speaking: OpenTurn | None = None  # your turn, while you speak
-        self._last: OpenTurn | None = None  # your last finished turn
-        self._tutor: OpenTurn | None = None  # Sam's turn, while Sam speaks
+        self._tracker = TurnTracker()
+        self._at: dict[int, str] = {}  # seq -> when the turn started
+        self._rows: dict[int, int | None] = {}  # your seq -> its row id once written
 
     @property
     def session_id(self) -> int | None:
@@ -510,57 +477,41 @@ class SessionRecorder(BaseObserver):
 
     async def finish(self, reason: str) -> None:
         """Write Sam's open turn, then close the session (removed if you never spoke)."""
-        await self._write_tutor()
+        await self._write(self._tracker.end(), words=None)
         if self._session_id is not None:
             await self._safe(self._history.end_session(self._session_id, utc_iso(self._clock()), reason))
-
-    def _open(self) -> OpenTurn:
-        self._seq += 1
-        return OpenTurn(seq=self._seq, at=utc_iso(self._clock()))
 
     async def on_push_frame(self, data: FramePushed):
         if not data.first_push or self._session_id is None:
             return
         frame = data.frame
-        downstream = data.direction == FrameDirection.DOWNSTREAM
-        if isinstance(frame, UserStartedSpeakingFrame) and downstream:
-            self._speaking = self._open()
-        elif isinstance(frame, UserStoppedSpeakingFrame) and downstream:
-            if self._speaking is not None:
-                self._last, self._speaking = self._speaking, None
-        elif isinstance(frame, TranscriptionFrame) and frame.text.strip():
-            await self._learner_words(frame.text.strip())
-        elif isinstance(frame, BotStartedSpeakingFrame) and downstream:
-            if self._tutor is None:
-                self._tutor = self._open()
-        elif isinstance(frame, TTSTextFrame) and frame.text.strip():
-            if self._tutor is None:
-                self._tutor = self._open()
-            self._tutor.texts.append(frame.text.strip())
-        elif isinstance(frame, InterruptionFrame) and downstream:
-            if self._tutor is not None:
-                self._tutor.interrupted = True
-        elif isinstance(frame, BotStoppedSpeakingFrame) and downstream:
-            await self._write_tutor()
+        words = frame.text.strip() if isinstance(frame, TranscriptionFrame) else None
+        await self._write(self._tracker.on_frame(frame, data.direction), words=words)
 
-    async def _learner_words(self, text: str) -> None:
-        turn = learner_target(self._speaking, self._last)
-        if turn is None:  # words with no turn signal before them: give them a turn of their own
-            turn = self._last = self._open()
-        turn.texts.append(text)
-        if turn.row_id is None and self._session_id is not None:
-            turn.row_id = await self._safe(
-                self._history.add_turn(self._session_id, turn.seq, "learner", joined(turn.texts), turn.at)
+    async def _write(self, turns: tuple[Turn, ...], words: str | None) -> None:
+        for turn in turns:
+            self._at.setdefault(turn.seq, utc_iso(self._clock()))
+            if turn.speaker == LEARNER and turn.text and words:
+                await self._write_learner(turn, words)
+            elif turn.speaker == TUTOR and not turn.open and turn.text:
+                await self._write_tutor(turn)
+
+    async def _write_learner(self, turn: Turn, words: str) -> None:
+        if self._session_id is None:
+            return
+        row_id = self._rows.get(turn.seq)
+        if row_id is None:
+            self._rows[turn.seq] = await self._safe(
+                self._history.add_turn(self._session_id, turn.seq, LEARNER, turn.text, self._at[turn.seq])
             )
-        elif turn.row_id is not None:
-            await self._safe(self._history.append_learner_text(turn.row_id, text))
+        else:
+            await self._safe(self._history.append_learner_text(row_id, words))
 
-    async def _write_tutor(self) -> None:
-        turn, self._tutor = self._tutor, None
-        if turn is None or not turn.texts or self._session_id is None:
+    async def _write_tutor(self, turn: Turn) -> None:
+        if self._session_id is None:
             return
         await self._safe(
-            self._history.add_turn(self._session_id, turn.seq, "tutor", joined(turn.texts), turn.at, turn.interrupted)
+            self._history.add_turn(self._session_id, turn.seq, TUTOR, turn.text, self._at[turn.seq], turn.interrupted)
         )
 
     async def _safe(self, call: Any) -> Any:
