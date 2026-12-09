@@ -26,7 +26,7 @@ Spec 0001 records the local stack this replaces.
 | 1 | Stack & architecture | Foundation | in-progress |
 | 10 | Gemini Live engine | Foundation | in-progress |
 | 2 | Coding standards & tooling | Foundation | done |
-| 3 | Data model | Foundation | planned |
+| 3 | Data model | Foundation | in-progress |
 | 4 | Design system & UI foundation | Foundation | in-progress |
 | 5 | Live tutor conversation | Release 1 | in-progress |
 | 6 | Live transcript | Release 2 | planned |
@@ -78,10 +78,16 @@ Capture conventions from the real scaffolded project, then install lint, format,
 - [x] Capture conventions + tooling choices: `/audit` (root `AGENTS.md`, `## Rules` and `## Tooling`)
 - [x] Install the tooling: `/develop tooling` (`ruff.toml`, `pyrightconfig.json`, `bot/tests/`, `app/biome.json`, `.pre-commit-config.yaml`, `.github/workflows/ci.yml`)
 
-### 3. Data model · needs a decision
+### 3. Data model · in-progress
 The few things the app keeps on disk: sessions, their turns (who said what, when), the scenario used, and the feedback produced. Release 1 keeps nothing; this shape must still fit history and feedback later without a rewrite.
 **Done when:** sessions, turns, scenarios, and feedback are defined with how they are stored locally, and later releases (transcript, feedback, history) fit without a breaking change.
-- [ ] Design it (spec): `/architect data model`
+- [x] Design it (spec): `/architect data model`
+- [ ] Build it: `/develop data model`
+  - [ ] The store, schema 1, and its tests (AC-7, AC-9, AC-10)
+  - [ ] Config, health, and the probe: `HISTORY_PATH`, `/health` history, recovery at start (AC-6, AC-7, AC-8)
+  - [ ] Record each talk: `SessionRecorder` in the pipeline (AC-1 to AC-6)
+- [ ] Verify it: `/check verify data model`
+Spec [0006](../specs/0006-data-model/index.md)
 
 ### 4. Design system & UI foundation · in-progress
 A compact window look: type, color, spacing, the start and stop control, a clear listening, thinking, and speaking state, and the transcript bubble. Designed in Paper.
