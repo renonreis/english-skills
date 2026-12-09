@@ -17,7 +17,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 
 Spec 0001 records the local stack this replaces.
 
-**Build order (confirmed 2026-12-09):** finish feature 5 first (build spec 0005), then 6 (live transcript), then 11 and 12 (onboarding, voice and accent picker). After those, decide the data model (3), then build 7 (scenarios), 8, and 9. The sections below follow this order, except feature 3, which stays under Foundations.
+**Build order (confirmed 2026-12-09):** finish feature 5 first (build spec 0005), then 6 (live transcript), then 11 and 12 (onboarding, voice and accent picker). After those, build 7 (scenarios), 8, and 9. The data model (3) was pulled forward and is built (spec 0006, 2026-12-09), so only its verify is open. The sections below follow this order, except feature 3, which stays under Foundations.
 
 ## At a glance
 
