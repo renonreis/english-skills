@@ -1,7 +1,7 @@
 # 0005. The live tutor conversation on Gemini Live
 
 **Date**: 2026-12-09
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 

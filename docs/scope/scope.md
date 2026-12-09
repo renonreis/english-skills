@@ -28,7 +28,7 @@ Spec 0001 records the local stack this replaces.
 | 2 | Coding standards & tooling | Foundation | done |
 | 3 | Data model | Foundation | in-progress |
 | 4 | Design system & UI foundation | Foundation | in-progress |
-| 5 | Live tutor conversation | Release 1 | in-progress |
+| 5 | Live tutor conversation | Release 1 | done |
 | 6 | Live transcript | Release 2 | planned |
 | 11 | Onboarding | Release 3 | planned |
 | 12 | Voice and accent picker | Release 3 | planned |
@@ -104,7 +104,7 @@ Spec [0003](../specs/0003-design-system-ui-foundation/index.md) · design in Pap
 
 ## Release 1: Smallest usable tutor
 
-### 5. Live tutor conversation · in-progress
+### 5. Live tutor conversation · done
 Press start, talk in English, and the tutor answers by voice. You can cut in while it speaks and it stops. It keeps the conversation going and recasts your mistakes naturally inside its reply. This slice is the walking skeleton, now on Gemini Live (feature 10).
 **Done when:**
 - You hold a spoken conversation of at least 10 turns.
@@ -119,7 +119,7 @@ Press start, talk in English, and the tutor answers by voice. You can cut in whi
   - [x] Sam's prompt on Gemini: `PERSONA_V5` (AC-1 to AC-6)
   - [x] No held state in the window (AC-7)
   - [x] Echo watch from the end of your turn (AC-8)
-- [ ] Verify it: `/check verify live tutor conversation`
+- [x] Verify it: `/check verify live tutor conversation`
 Spec [0005](../specs/0005-live-tutor-conversation-gemini/index.md) · code in `bot/`, `app/src/`
 
 Redesign for Gemini Live (pivot, 2026-12-08): spec [0002](../specs/0002-live-tutor-conversation/index.md) was designed for the local pipeline and none of it was built. Spec 0005 (2026-12-09) is the Gemini design: voice `Kore` at Gemini's own pace, `persona_v4` carried over as `PERSONA_V5`, the held state removed.
