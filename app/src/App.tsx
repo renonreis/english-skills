@@ -89,7 +89,6 @@ interface Block {
 const VOICE_BLOCK: Record<Voice, Block> = {
   "your-turn": { label: "You", title: "Your turn", line: "Say something. The tutor is listening." },
   listening: { label: "You", title: "Listening", line: "Pause when you finish. It answers right away." },
-  held: { label: "You", title: "Still listening", line: "Take your time and finish your thought." },
   thinking: { label: "Tutor", title: "Thinking", line: "Working on a reply.", tutor: true },
   speaking: { label: "Tutor", title: "Speaking", line: "Talk over it any time to cut in.", tutor: true },
 };
@@ -183,7 +182,7 @@ export default function App() {
   // The wave reads your microphone while you hold the floor, the tutor's level while it speaks, else nothing.
   useEffect(() => {
     level.current =
-      voice === "listening" || voice === "held"
+      voice === "listening"
         ? () => mic.current?.micLevel() ?? 0
         : voice === "speaking"
           ? () => mic.current?.botLevel() ?? 0
@@ -313,9 +312,7 @@ export default function App() {
     pc.on(
       RTVIEvent.ServerMessage,
       live((data: { type?: string; code?: string }) => {
-        if (data.type === "turn_held") setVoice((v) => nextVoice(v, "turn-held"));
-        else if (data.type === "turn_resumed") setVoice((v) => nextVoice(v, "turn-resumed"));
-        else if (data.type === "echo_suspected") setEchoSuspected(true);
+        if (data.type === "echo_suspected") setEchoSuspected(true);
         else if (data.type === "engine_error") setEngineError(data.code ?? "gemini_error");
       }),
     );
@@ -445,9 +442,7 @@ export default function App() {
 
       <main className="es-scroll">
         <section className="es-stage">
-          {showWave && (
-            <VoiceWave mode={isLive ? waveModeFor(voice) : "idle"} dim={waveDim || voice === "held"} levelRef={level} />
-          )}
+          {showWave && <VoiceWave mode={isLive ? waveModeFor(voice) : "idle"} dim={waveDim} levelRef={level} />}
           <div className="es-state">
             <p className={`es-label${block.tutor ? " es-label-tutor" : ""}`}>{block.label}</p>
             <h1 className="es-state-title" aria-live="polite" aria-atomic="true">

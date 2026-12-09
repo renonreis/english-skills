@@ -62,7 +62,6 @@ Every state uses the same frame, so nothing jumps: header (English Skills, a mon
 | Disconnected | idle, dimmed | FREE TALK · Connection dropped | none | Start talking |
 | Live · your turn | idle | YOU · Your turn | none | Stop, Echo test |
 | Live · listening | listening | YOU · Listening | none | Stop, Echo test |
-| Live · still listening | listening, dimmed | YOU · Still listening | none | Stop, Echo test |
 | Live · thinking | thinking | TUTOR · Thinking | none | Stop, Echo test |
 | Live · speaking | speaking | TUTOR · Speaking | none | Stop, Echo test |
 | Echo suspected | as live | as live | informative, headphones | Stop, Echo test |
@@ -89,7 +88,7 @@ Every state uses the same frame, so nothing jumps: header (English Skills, a mon
 
 The header tag is separate from the state label: `offline` outside a talk, `free talk` during one (feature 7 puts the scenario there).
 
-Feature 5 owns the tutor's behavior (spec 0002). It sends the window two signals: `turn_held` when the tutor waits for you to finish a sentence (the window shows **Still listening**) and `turn_resumed` when you go on (back to listening). After your turn ends the window shows **Thinking** until the tutor starts to speak. When you talk over the tutor it simply stops and the window goes back to listening: there is no interrupted screen (the Paper artboard stays only as a record).
+Feature 5 owns the tutor's behavior (spec 0005). A pause in the middle of your sentence keeps the window on **Listening** until the tutor answers: there is no separate state for it. After your turn ends the window shows **Thinking** until the tutor starts to speak. When you talk over the tutor it simply stops and the window goes back to listening: there is no interrupted screen (the Paper artboard stays only as a record).
 
 ## Interaction
 
