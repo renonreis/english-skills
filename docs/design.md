@@ -40,7 +40,7 @@ The window uses your **Triquetra DS** tokens (`--tq-*`) with their dark values, 
 
 ## Components
 
-- **VoiceWave**: siriwave 2.4.0 in the `ios9` style, full content width. Modes: idle (almost flat, gray), listening (white and gray, follows your microphone level), thinking (dim blue, low and slow), speaking (blue, follows the tutor's voice level). With Reduce motion on, it draws one still frame per state.
+- **VoiceWave**: siriwave 2.4.0 in the classic iOS style (`ios`: five thin lines of one color), full content width. The engineer chose this style after spec 0003 had named `ios9`. Modes, one color each: idle (almost flat, gray), listening (white, follows your microphone level), thinking (blue, low and slow), speaking (light blue, follows the tutor's voice level). With Reduce motion on, it draws one still frame per state.
 - **TalkButton**: the one primary control, full width. "Start talking" with a Space chip, "Stop" with an Esc chip, a disabled look while the app cannot start. It holds focus whenever it is enabled.
 - **StatusPill**: top right. Starting (informative), Ready and Connecting (neutral), Live · mm:ss (positive), Setup needed and Disconnected (warning), Mic blocked and Stopped (negative).
 - **Notice**: a boxed message in a tone. Big form: title, a mono command row with Copy, a help line (setup, failure). Compact form: icon, title, one line (echo hint, echo result), or a title with a clock and a bar (echo test running).

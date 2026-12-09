@@ -1,8 +1,8 @@
-// The live voice wave (spec 0003, VoiceWave; AC-5, AC-6, AC-12): siriwave 2.4.0 in the ios9 style, colored from the
-// --es-voice-*-rgb tokens. Levels are read each animation frame through a getter, never through React state.
+// The live voice wave (spec 0003, VoiceWave; AC-5, AC-6, AC-12): siriwave 2.4.0 in the classic iOS style (`ios`,
+// one color per mode, changed by the engineer after spec 0003), colored from the --es-voice-*-rgb tokens. Levels are read each animation frame through a getter, never through React state.
 
 import { useEffect, useRef, useState } from "react";
-import SiriWave, { type IiOS9CurveDefinition } from "siriwave";
+import SiriWave from "siriwave";
 import { REDUCE_MOTION, stillAmplitude, type WaveMode, waveAmplitude, waveSpeed } from "../live";
 
 interface Props {
@@ -12,24 +12,22 @@ interface Props {
   levelRef: { current: () => number };
 }
 
-/** Curve colors per mode, read once per instance from the tokens: [support line, back, middle, front]. */
-type Palette = Record<WaveMode, [string, string, string, string]>;
+/** The wave's one color per mode, read once per instance from the tokens, as an "r, g, b" triplet. */
+type Palette = Record<WaveMode, string>;
 
 const RESIZE_SETTLE_MS = 150;
-/** Synchronous draws for the Reduce motion still frame, enough for ios9 curves to grow to full height. */
+/** Synchronous draws for the Reduce motion still frame, enough for the amplitude to settle at its still value. */
 const STILL_FRAME_DRAWS = 80;
 
 function readPalette(el: HTMLElement): Palette {
   const css = getComputedStyle(el);
   const triplet = (name: string) => css.getPropertyValue(`--es-voice-${name}-rgb`).trim();
-  const idle = triplet("idle");
-  const set = (group: string): [string, string, string, string] => [
-    idle,
-    triplet(`${group}-3`),
-    triplet(`${group}-2`),
-    triplet(`${group}-1`),
-  ];
-  return { idle: [idle, idle, idle, idle], listening: set("you"), thinking: set("thinking"), speaking: set("tutor") };
+  return {
+    idle: triplet("idle"),
+    listening: triplet("you-1"),
+    thinking: triplet("thinking-1"),
+    speaking: triplet("tutor-2"),
+  };
 }
 
 /** The parts of siriwave's runtime the still frame needs; they are private in its types. */
@@ -58,7 +56,6 @@ function drawStill(wave: SiriWave, mode: WaveMode) {
 export function VoiceWave({ mode, dim, levelRef }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const wave = useRef<SiriWave | null>(null);
-  const curves = useRef<IiOS9CurveDefinition[]>([]);
   const palette = useRef<Palette | null>(null);
   const reduced = useRef(false);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -100,14 +97,13 @@ export function VoiceWave({ mode, dim, levelRef }: Props) {
     const el = host.current;
     if (!el || size.width === 0) return;
     palette.current ??= readPalette(el);
-    curves.current = palette.current.idle.map((color, i) => ({ color, supportLine: i === 0 }));
     const instance = new SiriWave({
       container: el,
-      style: "ios9",
+      style: "ios",
+      color: "#fff",
       autostart: false,
       width: size.width,
       height: size.height,
-      curveDefinition: curves.current,
     });
     wave.current = instance;
     return () => {
@@ -118,15 +114,13 @@ export function VoiceWave({ mode, dim, levelRef }: Props) {
     };
   }, [size]);
 
-  // Mode: recolor the curves in place, then animate with the level, or draw one still frame.
+  // Mode: recolor the wave in place, then animate with the level, or draw one still frame.
   // biome-ignore lint/correctness/useExhaustiveDependencies: size is a trigger, a new size means a new instance.
   useEffect(() => {
     const instance = wave.current;
-    const colors = palette.current?.[mode];
-    if (!instance || !colors) return;
-    curves.current.forEach((curve, i) => {
-      curve.color = colors[i];
-    });
+    const color = palette.current?.[mode];
+    if (!instance || !color) return;
+    instance.color = color;
     if (reduced.current) {
       drawStill(instance, mode);
       return;
