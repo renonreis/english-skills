@@ -2,6 +2,9 @@ import { invoke } from "@tauri-apps/api/core";
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
+import "./styles/tokens.css";
+import "./styles/base.css";
+import "./ui/components.css";
 
 // Mirror the console into ~/Library/Logs/english-skills/ui.log: the WKWebView
 // console is not visible outside the inspector.

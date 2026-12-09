@@ -1,0 +1,182 @@
+/*
+ * Design tokens for the tutor window (spec 0003, AC-2): the only file in app/src that holds raw color values.
+ *
+ * Source: Paper file "English Skills · App UI" (01M8WFS2A8PWPG4TADG4PSRVY8), CSS token export (get_tokens, format css),
+ * exported 2026-12-08, token content hash c2f712ff. Triquetra (--tq-*) with its dark values, plus the app layer (--es-*).
+ * Each --es-voice-* color has an -rgb triplet on the next line: siriwave takes "r, g, b" strings, read at run time.
+ * Dark only for now; a light theme later adds a prefers-color-scheme: light block with new values, same names.
+ */
+:root {
+  color-scheme: dark;
+
+  /* Triquetra brand colors */
+  --tq-brand-color-neutral-0: oklch(100% 0 0);
+  --tq-brand-color-neutral-100: oklch(96% 0.005 260);
+  --tq-brand-color-neutral-200: oklch(91% 0.009 260);
+  --tq-brand-color-neutral-300: oklch(84% 0.014 260);
+  --tq-brand-color-neutral-400: oklch(73% 0.017 260);
+  --tq-brand-color-neutral-500: oklch(63% 0.018 260);
+  --tq-brand-color-neutral-600: oklch(53% 0.017 260);
+  --tq-brand-color-neutral-700: oklch(44% 0.015 260);
+  --tq-brand-color-neutral-800: oklch(33% 0.013 260);
+  --tq-brand-color-neutral-900: oklch(23% 0.009 260);
+  --tq-brand-color-primary-0: oklch(100% 0 0);
+  --tq-brand-color-primary-100: oklch(96% 0.004 260);
+  --tq-brand-color-primary-200: oklch(91% 0.009 260);
+  --tq-brand-color-primary-700: oklch(44% 0.015 260);
+  --tq-brand-color-primary-800: oklch(33% 0.013 260);
+  --tq-brand-color-primary-900: oklch(23% 0.009 260);
+  --tq-brand-color-secondary-0: oklch(98.5% 0.007 258);
+  --tq-brand-color-secondary-100: oklch(95% 0.024 258);
+  --tq-brand-color-secondary-200: oklch(90% 0.049 258);
+  --tq-brand-color-secondary-300: oklch(83% 0.085 258);
+  --tq-brand-color-secondary-400: oklch(73% 0.141 258);
+  --tq-brand-color-secondary-500: oklch(63% 0.2 258);
+  --tq-brand-color-secondary-600: oklch(53% 0.19 258);
+  --tq-brand-color-secondary-700: oklch(44% 0.163 258);
+  --tq-brand-color-secondary-800: oklch(33% 0.122 258);
+  --tq-brand-color-secondary-900: oklch(23% 0.085 258);
+  --tq-brand-color-positive-100: oklch(95% 0.043 152);
+  --tq-brand-color-positive-200: oklch(90% 0.085 152);
+  --tq-brand-color-positive-300: oklch(83% 0.128 152);
+  --tq-brand-color-positive-400: oklch(73% 0.162 152);
+  --tq-brand-color-positive-600: oklch(53% 0.139 152);
+  --tq-brand-color-positive-700: oklch(44% 0.116 152);
+  --tq-brand-color-positive-900: oklch(23% 0.061 152);
+  --tq-brand-color-warning-100: oklch(97% 0.041 92);
+  --tq-brand-color-warning-200: oklch(94% 0.083 92);
+  --tq-brand-color-warning-300: oklch(90% 0.135 92);
+  --tq-brand-color-warning-700: oklch(55% 0.113 92);
+  --tq-brand-color-warning-800: oklch(43% 0.088 92);
+  --tq-brand-color-warning-900: oklch(30% 0.061 92);
+  --tq-brand-color-negative-100: oklch(95% 0.025 25);
+  --tq-brand-color-negative-200: oklch(90% 0.052 25);
+  --tq-brand-color-negative-300: oklch(83% 0.094 25);
+  --tq-brand-color-negative-400: oklch(73% 0.166 25);
+  --tq-brand-color-negative-600: oklch(53% 0.2 25);
+  --tq-brand-color-negative-700: oklch(44% 0.178 25);
+  --tq-brand-color-negative-900: oklch(23% 0.093 25);
+
+  /* Triquetra semantic colors, dark */
+  --tq-color-bg-canvas: var(--tq-brand-color-neutral-900);
+  --tq-color-bg-surface: var(--tq-brand-color-neutral-800);
+  --tq-color-bg-subtle: var(--tq-brand-color-neutral-700);
+  --tq-color-bg-muted: var(--tq-brand-color-neutral-600);
+  --tq-color-bg-disabled: var(--tq-brand-color-neutral-800);
+  --tq-color-fg-default: var(--tq-brand-color-neutral-0);
+  --tq-color-fg-muted: var(--tq-brand-color-neutral-300);
+  --tq-color-fg-inverse: var(--tq-brand-color-neutral-900);
+  --tq-color-fg-disabled: var(--tq-brand-color-neutral-600);
+  --tq-color-fg-link: var(--tq-brand-color-secondary-300);
+  --tq-color-border-default: var(--tq-brand-color-neutral-700);
+  --tq-color-border-strong: var(--tq-brand-color-neutral-500);
+  --tq-color-border-focus: var(--tq-brand-color-secondary-400);
+  --tq-color-action-primary-bg: var(--tq-brand-color-primary-0);
+  --tq-color-action-primary-bg-hover: var(--tq-brand-color-primary-100);
+  --tq-color-action-primary-fg: var(--tq-brand-color-neutral-900);
+  --tq-color-action-secondary-bg: var(--tq-brand-color-secondary-400);
+  --tq-color-action-secondary-fg: var(--tq-brand-color-neutral-900);
+  --tq-color-action-neutral-bg: var(--tq-brand-color-neutral-700);
+  --tq-color-action-neutral-fg: var(--tq-brand-color-neutral-0);
+  --tq-color-action-negative-bg: var(--tq-brand-color-negative-400);
+  --tq-color-action-negative-fg: var(--tq-brand-color-neutral-900);
+  --tq-color-status-positive-bg: var(--tq-brand-color-positive-900);
+  --tq-color-status-positive-fg: var(--tq-brand-color-positive-200);
+  --tq-color-status-positive-border: var(--tq-brand-color-positive-700);
+  --tq-color-status-warning-bg: var(--tq-brand-color-warning-900);
+  --tq-color-status-warning-fg: var(--tq-brand-color-warning-200);
+  --tq-color-status-warning-border: var(--tq-brand-color-warning-700);
+  --tq-color-status-negative-bg: var(--tq-brand-color-negative-900);
+  --tq-color-status-negative-fg: var(--tq-brand-color-negative-200);
+  --tq-color-status-negative-border: var(--tq-brand-color-negative-700);
+  --tq-color-status-informative-bg: var(--tq-brand-color-secondary-900);
+  --tq-color-status-informative-fg: var(--tq-brand-color-secondary-200);
+  --tq-color-status-informative-border: var(--tq-brand-color-secondary-700);
+
+  /* App layer: voice colors (blue belongs to the tutor) */
+  --es-voice-idle: var(--tq-brand-color-neutral-600);
+  --es-voice-idle-rgb: 102, 108, 118;
+  --es-voice-you-1: var(--tq-brand-color-neutral-0);
+  --es-voice-you-1-rgb: 255, 255, 255;
+  --es-voice-you-2: var(--tq-brand-color-neutral-300);
+  --es-voice-you-2-rgb: 197, 203, 212;
+  --es-voice-you-3: var(--tq-brand-color-neutral-500);
+  --es-voice-you-3-rgb: 131, 138, 148;
+  --es-voice-tutor-1: var(--tq-brand-color-secondary-200);
+  --es-voice-tutor-1-rgb: 202, 224, 255;
+  --es-voice-tutor-2: var(--tq-brand-color-secondary-400);
+  --es-voice-tutor-2-rgb: 110, 168, 255;
+  --es-voice-tutor-3: var(--tq-brand-color-secondary-600);
+  --es-voice-tutor-3-rgb: 11, 102, 214;
+  --es-voice-thinking-1: var(--tq-brand-color-secondary-500);
+  --es-voice-thinking-1-rgb: 44, 132, 255;
+  --es-voice-thinking-2: var(--tq-brand-color-secondary-700);
+  --es-voice-thinking-2-rgb: 0, 77, 170;
+  --es-voice-thinking-3: var(--tq-brand-color-secondary-800);
+  --es-voice-thinking-3-rgb: 0, 49, 114;
+  --es-bubble-you-bg: var(--tq-color-bg-surface);
+
+  /* Type */
+  --tq-font-family-body: "Geist", -apple-system, sans-serif;
+  --tq-font-family-mono: "JetBrains Mono", ui-monospace, monospace;
+  --tq-font-size-xs: 12px;
+  --tq-font-size-sm: 14px;
+  --tq-font-size-md: 16px;
+  --tq-font-size-lg: 18px;
+  --tq-font-size-xl: 20px;
+  --tq-font-size-2xl: 24px;
+  --tq-font-size-3xl: 30px;
+  --tq-font-size-4xl: 36px;
+  --es-text-label: 12px;
+  --es-text-caption: 20px;
+  --es-text-state: 30px;
+  --tq-font-weight-regular: 400;
+  --tq-font-weight-medium: 500;
+  --tq-font-weight-semibold: 600;
+  --tq-font-weight-bold: 700;
+
+  /* Space, size, radius */
+  --tq-space-1: 4px;
+  --tq-space-2: 8px;
+  --tq-space-3: 12px;
+  --tq-space-4: 16px;
+  --tq-space-5: 20px;
+  --tq-space-6: 24px;
+  --tq-space-8: 32px;
+  --tq-space-10: 40px;
+  --tq-space-12: 48px;
+  --es-window-padding: 24px;
+  --es-control-height: 44px;
+  --es-wave-height: 120px;
+  --tq-radius-control: 6px;
+  --tq-radius-surface: 8px;
+  --tq-radius-overlay: 12px;
+  --tq-radius-full: 9999px;
+
+  /*
+   * Not tokens in the Paper file yet: the line heights, tracking, and small fixed sizes the artboards use as literal
+   * values. Kept here so no component holds a raw size; worth promoting to Paper tokens.
+   */
+  --es-leading-label: 16px;
+  --es-leading-body: 20px;
+  --es-leading-control: 18px;
+  --es-leading-bubble: 22px;
+  --es-leading-caption: 28px;
+  --es-leading-state: 34px;
+  --es-tracking-label: 0.08em;
+  --es-tracking-caption: -0.01em;
+  --es-tracking-state: -0.025em;
+  --es-header-height: 32px;
+  --es-pill-height: 24px;
+  --es-command-height: 36px;
+  --es-chip-height: 20px;
+  --es-inline-button-height: 26px;
+  --es-dot-size: 6px;
+  --es-bubble-max-width: 300px;
+  --es-radius-chip: 4px;
+  --es-radius-bubble: 14px;
+  --es-focus-ring-width: 2px;
+  --es-focus-ring-offset: 3px;
+  --es-progress-height: 4px;
+  --es-wave-dim: 0.4;
+}

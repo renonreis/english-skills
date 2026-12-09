@@ -1,75 +1,133 @@
-/* Skeleton styling only; the design system (feature 4) replaces this. */
-:root {
-  font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
-  color: #1d1d1f;
-  background: #fbfbfd;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    color: #f5f5f7;
-    background: #1c1c1e;
-  }
-}
-body {
-  margin: 0;
-}
-.shell {
+/*
+ * The window frame (spec 0003, Screen layout; AC-12): header, a stage that scrolls with the caption area when they
+ * do not fit, and the actions row pinned at the bottom. Values come from styles/tokens.css only.
+ */
+.es-window {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding: 24px;
+  height: 100%;
+  padding: var(--tq-space-5) var(--es-window-padding) var(--es-window-padding);
 }
-h1 {
-  font-size: 20px;
-  margin: 0;
-}
-.status {
-  font-size: 15px;
-  margin: 0;
-}
-.status p {
-  margin: 0 0 6px;
-}
-.warn {
-  color: #b25000;
-}
-.error {
-  color: #c41e3a;
-}
-.speaker-tutor {
-  color: #0060df;
-}
-.speaker-you {
-  color: #1a7f37;
-}
-.actions {
+
+.es-header {
   display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--tq-space-3);
+  height: var(--es-header-height);
 }
-button {
-  font: inherit;
-  padding: 8px 14px;
-  border-radius: 8px;
-  border: 1px solid #c7c7cc;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
+
+.es-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--tq-space-2);
+  min-width: 0;
 }
-button.primary {
-  background: #0060df;
-  border-color: #0060df;
-  color: #fff;
+
+.es-app-name {
+  font-size: var(--tq-font-size-sm);
+  font-weight: var(--tq-font-weight-semibold);
+  letter-spacing: var(--es-tracking-caption);
+  line-height: var(--es-leading-body);
+  white-space: nowrap;
 }
-button:focus-visible {
-  outline: 3px solid #7aa7ff;
-  outline-offset: 2px;
+
+.es-tag {
+  color: var(--tq-color-fg-muted);
+  font-family: var(--tq-font-family-mono);
+  font-size: var(--es-text-label);
+  line-height: var(--es-leading-label);
+  white-space: nowrap;
 }
-code {
-  font-size: 13px;
-  word-break: break-all;
+
+.es-scroll {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
 }
-.note {
+
+.es-stage {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--tq-space-5);
+  padding: var(--tq-space-2) 0 var(--tq-space-4);
+}
+
+.es-state {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.es-label {
   margin: 0;
-  font-size: 14px;
+  color: var(--tq-color-fg-muted);
+  font-family: var(--tq-font-family-mono);
+  font-size: var(--es-text-label);
+  letter-spacing: var(--es-tracking-label);
+  line-height: var(--es-leading-label);
+  text-transform: uppercase;
+}
+
+.es-label-tutor {
+  color: var(--tq-color-fg-link);
+}
+
+.es-state-title {
+  margin: 0;
+  font-size: var(--es-text-state);
+  font-weight: var(--tq-font-weight-bold);
+  letter-spacing: var(--es-tracking-state);
+  line-height: var(--es-leading-state);
+}
+
+.es-state-line {
+  margin: 0;
+  color: var(--tq-color-fg-muted);
+  font-size: var(--tq-font-size-sm);
+  line-height: var(--es-leading-body);
+}
+
+.es-bottom {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--tq-space-3);
+  padding: var(--tq-space-4) 0 var(--tq-space-5);
+  border-top: 1px solid var(--tq-color-border-default);
+}
+
+.es-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tq-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.es-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: var(--tq-font-size-sm);
+  line-height: var(--es-leading-body);
+}
+
+.es-row-icon {
+  display: flex;
+  flex: none;
+  padding-top: 2px;
+  color: var(--tq-color-status-warning-fg);
+}
+
+.es-actions {
+  display: flex;
+  flex: none;
+  gap: var(--tq-space-2);
 }
