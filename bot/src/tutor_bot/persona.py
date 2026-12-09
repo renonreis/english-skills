@@ -3,7 +3,10 @@
 PERSONA_V5 is persona_v4 with the lines that stopped being true on Gemini Live
 rewritten: Gemini hears audio, not a transcript, and speaks its own words. The
 repeat rule also covers "speak more slowly". Feature 5 owns any change to it.
+PERSONA_ID names the prompt in each saved session (spec 0006); keep it in step.
 """
+
+PERSONA_ID = "persona_v5"
 
 PERSONA_V5 = """You are Sam, a warm and curious English conversation partner. You talk out loud with one learner: a Brazilian adult who speaks English at an intermediate level and wants to get fluent by talking.
 

@@ -23,13 +23,17 @@ from pipecat.transports.smallwebrtc.request_handler import (
 from . import readiness
 from .config import Config
 from .gemini import run_session
+from .history import History, HistoryFailure, history_health
 from .logs import KeyMask
 
 TAURI_ORIGINS = ["tauri://localhost", "http://tauri.localhost", "http://localhost:1420"]
 
 
-def create_app(config: Config, key_mask: KeyMask | None = None) -> FastAPI:
+def create_app(
+    config: Config, key_mask: KeyMask | None = None, history: History | HistoryFailure | None = None
+) -> FastAPI:
     """The FastAPI app: the guard, /health, and the WebRTC offer endpoints."""
+    recorder_history = history if isinstance(history, History) else None
     state = readiness.Readiness(remember_key=key_mask.remember if key_mask else lambda _key: None)
     # No ICE servers: host candidates on loopback are all a local session needs.
     webrtc = SmallWebRTCRequestHandler(ice_servers=[], connection_mode=ConnectionMode.SINGLE)
@@ -67,7 +71,7 @@ def create_app(config: Config, key_mask: KeyMask | None = None) -> FastAPI:
 
     @app.get("/health")
     async def health():
-        return await readiness.health(config, state)
+        return {**await readiness.health(config, state), "history": history_health(history)}
 
     @app.post("/api/offer")
     async def offer(request: Request):
@@ -80,7 +84,7 @@ def create_app(config: Config, key_mask: KeyMask | None = None) -> FastAPI:
             raise HTTPException(status_code=409, detail="a session is already live")
 
         async def start(connection):
-            task = asyncio.create_task(run_session(connection, config, key, state.hold_quota))
+            task = asyncio.create_task(run_session(connection, config, key, state.hold_quota, recorder_history))
             sessions.add(task)
             task.add_done_callback(sessions.discard)
 

@@ -3,11 +3,13 @@
 The app sets BOT_PORT, BOT_TOKEN, BOT_PARENT_PID, GEMINI_MODEL, and
 GEMINI_VOICE at spawn. Everything else has a default. The Gemini API key is
 never part of this: the bot reads it from the Keychain (`keychain.py`).
+HISTORY_PATH places the session history file (spec 0006).
 """
 
 import os
 import re
 from dataclasses import dataclass
+from pathlib import Path
 
 DEFAULT_PORT = 7860
 DEFAULT_GEMINI_MODEL = "gemini-4-live"
@@ -17,6 +19,13 @@ DEFAULT_GEMINI_VOICE = "Kore"
 DEFAULT_CONTEXT_TRIGGER_TOKENS = 8000
 CONTEXT_TRIGGER_RANGE = (4000, 32000)
 _VOICE_PATTERN = re.compile(r"[A-Za-z]+")
+HISTORY_OFF = "off"
+HISTORY_SUFFIX = ".sqlite3"
+
+
+def default_history_path() -> Path:
+    """Where the session history lives unless HISTORY_PATH says otherwise (spec 0006)."""
+    return Path.home() / "Library/Application Support/english-skills/history.sqlite3"
 
 
 @dataclass(frozen=True)
@@ -29,12 +38,15 @@ class Config:
     gemini_voice: str = DEFAULT_GEMINI_VOICE
     context_trigger_tokens: int = DEFAULT_CONTEXT_TRIGGER_TOKENS
     parent_pid: int | None = None
+    # None means history is off (HISTORY_PATH=off).
+    history_path: Path | None = None
 
     def __repr__(self) -> str:
         # The spawn token is a secret too: never print it.
         return (
             f"Config(port={self.port}, gemini_model={self.gemini_model!r}, gemini_voice={self.gemini_voice!r}, "
-            f"context_trigger_tokens={self.context_trigger_tokens}, parent_pid={self.parent_pid})"
+            f"context_trigger_tokens={self.context_trigger_tokens}, parent_pid={self.parent_pid}, "
+            f"history_path={self.history_path})"
         )
 
 
@@ -96,6 +108,20 @@ def parse_parent_pid(raw: str | None) -> int | None:
     return value
 
 
+def parse_history_path(raw: str | None) -> Path | None:
+    """The history file: the default when unset, None for `off`, else an absolute .sqlite3 path; exits otherwise."""
+    if not raw:
+        return default_history_path()
+    if raw.strip() == HISTORY_OFF:
+        return None
+    path = Path(raw.strip())
+    if not path.is_absolute() or path.suffix != HISTORY_SUFFIX:
+        raise SystemExit(
+            f"HISTORY_PATH must be {HISTORY_OFF} or an absolute path ending in {HISTORY_SUFFIX}, not {raw!r}."
+        )
+    return path
+
+
 def load() -> Config:
     """Build the one frozen Config from the environment; a bad value exits with its valid range."""
     token = os.getenv("BOT_TOKEN", "")
@@ -108,4 +134,5 @@ def load() -> Config:
         gemini_voice=parse_voice(os.getenv("GEMINI_VOICE")),
         context_trigger_tokens=parse_trigger_tokens(os.getenv("GEMINI_CONTEXT_TRIGGER_TOKENS")),
         parent_pid=parse_parent_pid(os.getenv("BOT_PARENT_PID")),
+        history_path=parse_history_path(os.getenv("HISTORY_PATH")),
     )
