@@ -4,19 +4,23 @@ import asyncio
 import json
 import socket
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
 from google.genai.errors import APIError
 from google.genai.types import LiveServerMessage, VoiceActivity, VoiceActivityType
 from pipecat.frames.frames import (
+    BotStartedSpeakingFrame,
     InterruptionFrame,
     TranscriptionFrame,
     UserStartedSpeakingFrame,
     UserStoppedSpeakingFrame,
 )
+from pipecat.observers.base_observer import FramePushed
 from pipecat.processors.aggregators.llm_context import LLMContext
 from pipecat.processors.aggregators.llm_response_universal import LLMContextAggregatorPair
+from pipecat.processors.frame_processor import FrameDirection
 from pipecat.tests.utils import run_test
 
 from tutor_bot import gemini
@@ -85,10 +89,83 @@ def test_turn_line():
 
 
 def test_echo_suspected():
-    assert not gemini.echo_suspected(None, 100.0)
-    assert not gemini.echo_suspected(10.0, 13.0)
-    assert gemini.echo_suspected(10.0, 13.01)
-    assert gemini.echo_suspected(10.0, 11.0, grace=0.5)
+    assert not gemini.echo_suspected(None, None, 100.0)
+    assert not gemini.echo_suspected(10.0, None, 100.0)  # no turn end after the cut: no notice
+    assert not gemini.echo_suspected(None, 10.5, 100.0)
+    assert not gemini.echo_suspected(10.0, 10.5, 13.5)
+    assert gemini.echo_suspected(10.0, 10.5, 13.51)
+    assert gemini.echo_suspected(10.0, 10.5, 11.1, grace=0.5)
+
+
+def test_echo_suspected_incident_of_2026_12_09():
+    """Sam cut at 10:02:44.35, the old notice at 10:02:47.36, your words only later (spec 0005 AC-8)."""
+    cut, turn_end, old_notice, words = 44.35, 46.0, 47.36, 48.0
+    assert old_notice - cut > gemini.ECHO_GRACE_SECS  # the old rule fired here
+    assert words - cut > gemini.ECHO_GRACE_SECS  # your transcript came more than 3 s after the cut
+    assert words - turn_end <= gemini.ECHO_GRACE_SECS  # but within 3 s of your turn's end
+    assert not gemini.echo_suspected(cut, turn_end, old_notice)
+    assert not gemini.echo_suspected(cut, turn_end, words)
+
+
+def run_echo_watch(monkeypatch, steps):
+    """Feed `(time, frame)` steps to an EchoWatch and return how many echo notices it sent."""
+    sent: list[dict] = []
+
+    async def notify(message: dict) -> None:
+        sent.append(message)
+
+    clock = {"now": 0.0}
+    monkeypatch.setattr(gemini.time, "monotonic", lambda: clock["now"])
+
+    async def drive() -> None:
+        watch = gemini.EchoWatch(notify)
+        for at, frame in steps:
+            clock["now"] = at
+            no_processor: Any = None  # the watch reads only the frame, its direction, and first_push
+            await watch.on_push_frame(
+                FramePushed(
+                    source=no_processor,
+                    destination=no_processor,
+                    frame=frame,
+                    direction=FrameDirection.DOWNSTREAM,
+                    timestamp=0,
+                )
+            )
+        await asyncio.sleep(0)  # let the notice task run
+
+    asyncio.run(drive())
+    return len(sent)
+
+
+def words(text: str = "I was telling you about my weekend") -> TranscriptionFrame:
+    return TranscriptionFrame(text=text, user_id="", timestamp="")
+
+
+def test_echo_watch_stays_quiet_on_a_long_barge_in(monkeypatch):
+    steps = [
+        (0.0, BotStartedSpeakingFrame()),
+        (44.35, InterruptionFrame()),
+        (46.0, UserStoppedSpeakingFrame()),
+        (47.36, UserStartedSpeakingFrame()),  # where the old rule fired
+        (48.0, words()),
+        (70.0, UserStartedSpeakingFrame()),
+    ]
+    assert run_echo_watch(monkeypatch, steps) == 0
+
+
+def test_echo_watch_fires_when_no_words_follow_the_end_of_your_turn(monkeypatch):
+    steps = [
+        (0.0, BotStartedSpeakingFrame()),
+        (10.0, InterruptionFrame()),
+        (10.5, UserStoppedSpeakingFrame()),
+        (13.6, UserStartedSpeakingFrame()),
+    ]
+    assert run_echo_watch(monkeypatch, steps) == 1
+
+
+def test_echo_watch_sends_nothing_without_a_turn_end(monkeypatch):
+    steps = [(0.0, BotStartedSpeakingFrame()), (10.0, InterruptionFrame()), (100.0, UserStartedSpeakingFrame())]
+    assert run_echo_watch(monkeypatch, steps) == 0
 
 
 @pytest.mark.parametrize("sample", SAMPLES, ids=[f"{s['code']}-{s['expected']}" for s in SAMPLES])

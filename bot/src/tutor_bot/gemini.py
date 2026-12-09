@@ -261,20 +261,26 @@ class GeminiTurnLog(BaseObserver):
 # Echo
 
 
-def echo_suspected(cut_at: float | None, now: float, grace: float = ECHO_GRACE_SECS) -> bool:
-    """Whether Sam was cut off longer than `grace` ago with no words of yours since (pure).
+def echo_suspected(
+    cut_at: float | None, turn_ended_at: float | None, now: float, grace: float = ECHO_GRACE_SECS
+) -> bool:
+    """Whether Sam was cut off, your turn ended more than `grace` ago, and no words of yours came (pure).
 
-    `cut_at` is cleared by any transcript with text, so it being set means no words came.
+    The grace starts at the end of your turn, not at the cut: Gemini sends your
+    transcript near the end of your turn, so a long barge in must not fire early.
+    A transcript with text clears both times, so both being set means no words came.
     """
-    return cut_at is not None and now - cut_at > grace
+    return cut_at is not None and turn_ended_at is not None and now - turn_ended_at > grace
 
 
 class EchoWatch(BaseObserver):
-    """Sends `echo_suspected` when Sam is cut off and none of your words follow.
+    """Sends `echo_suspected` when Sam is cut off and none of your words follow (spec 0005).
 
-    An InterruptionFrame while Sam speaks starts an ECHO_GRACE_SECS window; a
-    transcript with text inside it clears the window. Sam's own voice reaching
-    the mic would interrupt Sam without any words of yours.
+    An InterruptionFrame while Sam speaks marks the cut. The first
+    UserStoppedSpeakingFrame after it marks the end of your turn, and the
+    ECHO_GRACE_SECS window starts there. A transcript with text clears both.
+    Sam's own voice reaching the mic would interrupt Sam without any words of
+    yours. With no turn end after a cut, no notice is sent.
     """
 
     def __init__(self, notify: Callable[[dict], Coroutine[Any, Any, None]]):
@@ -282,6 +288,7 @@ class EchoWatch(BaseObserver):
         self._notify = notify
         self._bot_speaking = False
         self._cut_at: float | None = None
+        self._turn_ended_at: float | None = None
         self._sending: asyncio.Task | None = None
 
     async def on_push_frame(self, data: FramePushed):
@@ -294,11 +301,14 @@ class EchoWatch(BaseObserver):
         elif isinstance(frame, BotStoppedSpeakingFrame) and downstream:
             self._bot_speaking = False
         elif isinstance(frame, InterruptionFrame) and downstream and self._bot_speaking:
-            self._cut_at = now
+            self._cut_at, self._turn_ended_at = now, None
+        elif isinstance(frame, UserStoppedSpeakingFrame) and downstream:
+            if self._cut_at is not None and self._turn_ended_at is None:
+                self._turn_ended_at = now
         elif isinstance(frame, TranscriptionFrame) and frame.text.strip():
-            self._cut_at = None
-        if echo_suspected(self._cut_at, now):
-            self._cut_at = None
+            self._cut_at = self._turn_ended_at = None
+        if echo_suspected(self._cut_at, self._turn_ended_at, now):
+            self._cut_at = self._turn_ended_at = None
             logger.info("Echo suspected: Sam was cut off and no words of yours followed")
             self._sending = asyncio.create_task(self._notify({"type": "echo_suspected"}))
 
