@@ -66,6 +66,49 @@ def test_trigger_not_a_number(env):
         config.load()
 
 
+def test_port_and_parent_pid_defaults(env):
+    c = config.load()
+    assert (c.port, c.parent_pid) == (7860, None)
+
+
+@pytest.mark.parametrize("raw", ["1", "65535", "7861"])
+def test_port_valid(env, raw):
+    env.setenv("BOT_PORT", raw)
+    assert config.load().port == int(raw)
+
+
+@pytest.mark.parametrize("raw", ["0", "65536", "-1"])
+def test_port_out_of_range(env, raw):
+    env.setenv("BOT_PORT", raw)
+    with pytest.raises(SystemExit, match="BOT_PORT must be from 1 to 65535"):
+        config.load()
+
+
+@pytest.mark.parametrize("raw", ["abc", "78.6"])
+def test_port_not_a_number(env, raw):
+    env.setenv("BOT_PORT", raw)
+    with pytest.raises(SystemExit, match="BOT_PORT must be a whole number"):
+        config.load()
+
+
+def test_parent_pid_valid(env):
+    env.setenv("BOT_PARENT_PID", "4242")
+    assert config.load().parent_pid == 4242
+
+
+@pytest.mark.parametrize("raw", ["0", "-5"])
+def test_parent_pid_below_one(env, raw):
+    env.setenv("BOT_PARENT_PID", raw)
+    with pytest.raises(SystemExit, match="BOT_PARENT_PID must be 1 or more"):
+        config.load()
+
+
+def test_parent_pid_not_a_number(env):
+    env.setenv("BOT_PARENT_PID", "self")
+    with pytest.raises(SystemExit, match="BOT_PARENT_PID must be a whole number"):
+        config.load()
+
+
 def test_repr_holds_no_secret(env):
     c = config.load()
     assert "t0ken" not in repr(c)
