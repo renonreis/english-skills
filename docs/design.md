@@ -30,7 +30,7 @@ The window uses your **Triquetra DS** tokens (`--tq-*`) with their dark values, 
 | Style | Font, size / line height | Token |
 |---|---|---|
 | State title | Geist 30/34 bold, tracking −0.025em | `--es-text-state` |
-| Tutor caption | Geist 20/28 regular, −0.01em | `--es-text-caption` |
+| Tutor text in the transcript | Geist 20/28 regular, −0.01em | `--es-text-caption` |
 | Your words | Geist 16/22 regular | `--tq-font-size-md` |
 | Body | Geist 14/20 regular | `--tq-font-size-sm` |
 | Label | JetBrains Mono 12/16 caps, +0.08em | `--es-text-label` |
@@ -44,12 +44,15 @@ The window uses your **Triquetra DS** tokens (`--tq-*`) with their dark values, 
 - **TalkButton**: the one primary control, full width. "Start talking" with a Space chip, "Stop" with an Esc chip, a disabled look while the app cannot start. It holds focus whenever it is enabled.
 - **StatusPill**: top right. Starting (informative), Ready and Connecting (neutral), Live · mm:ss (positive), Setup needed and Disconnected (warning), Mic blocked and Stopped (negative).
 - **Notice**: a boxed message in a tone. Big form: title, a mono command row with Copy, a help line (setup, failure). Compact form: icon, title, one line (echo hint, echo result), or a title with a clock and a bar (echo test running).
-- **TranscriptBubble**: the tutor talks big (plain 20/28 text, left), you talk boxed (filled bubble, right, 16/22). Variants: muted, cut off (a CUT OFF label, kept for later; nothing uses it yet), pending (three dots while your words are transcribed), and a highlight span for later features.
+- **TranscriptBubble**: the tutor talks big (plain 20/28 text, left), you talk boxed (filled bubble, right, 16/22). Variants: muted, cut off (the reply dimmed, with a CUT OFF label; the live transcript uses it for a reply you cut off), pending (three dots while your words are transcribed), and a highlight span for later features.
+- **Transcript** (spec 0007): the stack of turns during and after a talk, in the order they started: your bubbles on the right, Sam's text on the left, growing as words arrive. It follows the latest turn while the view is within 24 px of the bottom; when you scroll up a Latest button appears below it. It is the only part that scrolls, takes Tab focus, and scrolls with the arrow keys, Page Up, and Page Down; it is never announced as it grows.
 - **Quiet buttons**: ghost (Echo test), neutral (Open Settings), inline (Copy, which turns into "Copied").
 
 ## Screen pattern
 
-Every state uses the same frame, so nothing jumps: header (English Skills, a mono tag, the pill) · stage, centered (the wave, then the state block: mono label, title, one line, and any notice) · while live, the caption under a thin line · the actions row at the bottom, always in the same place.
+Every state uses the same frame, so nothing jumps. While a talk is on screen the layout is **compact**: the wave drops to 48 px (provisional, the Paper artboards set the final value), the state block is one line (label and title, no sentence), and the stack takes the rest of the window, at least 160 px. The echo notice and the engine error line sit under the stack, outside the part that scrolls. The Ready sentence is hidden while turns are on screen.
+
+ header (English Skills, a mono tag, the pill) · stage, centered (the wave, then the state block: mono label, title, one line, and any notice) · while a talk is on screen (connecting, live, and after it while its turns remain), the transcript stack under a thin line, then any notice · the actions row at the bottom, always in the same place.
 
 | State | Wave | Label · title | Notice | Actions |
 |---|---|---|---|---|
@@ -94,12 +97,12 @@ Feature 5 owns the tutor's behavior (spec 0005). A pause in the middle of your s
 
 - Space starts or stops from anywhere in the window, once per press; Esc always stops a live talk. When another button has focus, Space presses that button instead.
 - The TalkButton takes focus when it appears or becomes enabled; keyboard focus shows a 2 px focus ring 3 px outside the control.
-- Stopping, a dropped connection, or a failure resets the live view: wave at rest, caption cleared, clock stopped.
-- At the smallest window (360 × 480) the stage scrolls and the actions stay at the bottom; long commands wrap.
-- VoiceOver hears each new state title once (a polite live region), never the caption as it grows.
-- Motion follows the voice; with Reduce motion on, nothing moves.
+- Stopping, a dropped connection, or a failure resets the live view: wave at rest, clock stopped, notices cleared. The turns stay on screen after Stop or a dropped connection until the next Start (or a tutor restart) clears them; a bubble still waiting for words is removed.
+- At the smallest window (360 × 480) the header and the actions stay in place; outside a talk the stage scrolls and long commands wrap, during one only the stack scrolls.
+- VoiceOver hears each new state title once (a polite live region), never the transcript as it grows (it is a labeled region with aria-live off).
+- Motion follows the voice; with Reduce motion on, nothing moves, and following the latest turn jumps instead of scrolling smoothly.
 
 ## Later
 
 - A light theme from Triquetra's light tokens (the names are already semantic).
-- Scenario names in the header tag (feature 7), the stacked transcript (feature 6), and history (feature 9) reuse these components.
+- Scenario names in the header tag (feature 7), and history (feature 9, which can reuse the Transcript for a saved session) reuse these components.

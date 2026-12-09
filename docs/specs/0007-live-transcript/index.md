@@ -1,7 +1,7 @@
 # 0007. A live transcript the bot feeds to the window
 
 **Date**: 2026-12-09
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 

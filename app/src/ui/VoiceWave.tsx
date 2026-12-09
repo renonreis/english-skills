@@ -3,7 +3,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import SiriWave, { type IiOS9CurveDefinition } from "siriwave";
-import { stillAmplitude, type WaveMode, waveAmplitude, waveSpeed } from "../live";
+import { REDUCE_MOTION, stillAmplitude, type WaveMode, waveAmplitude, waveSpeed } from "../live";
 
 interface Props {
   mode: WaveMode;
@@ -18,7 +18,6 @@ type Palette = Record<WaveMode, [string, string, string, string]>;
 const RESIZE_SETTLE_MS = 150;
 /** Synchronous draws for the Reduce motion still frame, enough for ios9 curves to grow to full height. */
 const STILL_FRAME_DRAWS = 80;
-const REDUCE_MOTION = "(prefers-reduced-motion: reduce)";
 
 function readPalette(el: HTMLElement): Palette {
   const css = getComputedStyle(el);
@@ -55,14 +54,14 @@ function drawStill(wave: SiriWave, mode: WaveMode) {
   }
 }
 
-/** Full width wave that shows who has the floor; one siriwave instance, recreated only when the width changes. */
+/** Full width wave that shows who has the floor; one siriwave instance, recreated only when its size changes. */
 export function VoiceWave({ mode, dim, levelRef }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const wave = useRef<SiriWave | null>(null);
   const curves = useRef<IiOS9CurveDefinition[]>([]);
   const palette = useRef<Palette | null>(null);
   const reduced = useRef(false);
-  const [width, setWidth] = useState(0);
+  const [size, setSize] = useState({ width: 0, height: 0 });
 
   // Follow Reduce motion; a change takes effect at the next mode change.
   useEffect(() => {
@@ -75,15 +74,18 @@ export function VoiceWave({ mode, dim, levelRef }: Props) {
     return () => query.removeEventListener("change", onChange);
   }, []);
 
-  // Track the container width, settled for 150 ms, so the canvas stays sharp at any width.
+  // Track the container size, settled for 150 ms, so the canvas stays sharp at any width and when the wave goes compact.
   useEffect(() => {
     const el = host.current;
     if (!el) return;
-    setWidth(Math.round(el.clientWidth));
+    const measure = () => ({ width: Math.round(el.clientWidth), height: Math.round(el.clientHeight) });
+    const settle = (next: { width: number; height: number }) =>
+      setSize((prev) => (prev.width === next.width && prev.height === next.height ? prev : next));
+    settle(measure());
     let timer: ReturnType<typeof setTimeout> | undefined;
     const observer = new ResizeObserver(() => {
       clearTimeout(timer);
-      timer = setTimeout(() => setWidth(Math.round(el.clientWidth)), RESIZE_SETTLE_MS);
+      timer = setTimeout(() => settle(measure()), RESIZE_SETTLE_MS);
     });
     observer.observe(el);
     return () => {
@@ -92,19 +94,19 @@ export function VoiceWave({ mode, dim, levelRef }: Props) {
     };
   }, []);
 
-  // One instance per width. The cleanup leaves no canvas and no loop, so StrictMode's create, clean, create
+  // One instance per size. The cleanup leaves no canvas and no loop, so StrictMode's create, clean, create
   // ends with exactly one of each.
   useEffect(() => {
     const el = host.current;
-    if (!el || width === 0) return;
+    if (!el || size.width === 0) return;
     palette.current ??= readPalette(el);
     curves.current = palette.current.idle.map((color, i) => ({ color, supportLine: i === 0 }));
     const instance = new SiriWave({
       container: el,
       style: "ios9",
       autostart: false,
-      width,
-      height: el.clientHeight,
+      width: size.width,
+      height: size.height,
       curveDefinition: curves.current,
     });
     wave.current = instance;
@@ -114,10 +116,10 @@ export function VoiceWave({ mode, dim, levelRef }: Props) {
       wave.current = null;
       el.replaceChildren();
     };
-  }, [width]);
+  }, [size]);
 
   // Mode: recolor the curves in place, then animate with the level, or draw one still frame.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: width is a trigger, a new width means a new instance.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: size is a trigger, a new size means a new instance.
   useEffect(() => {
     const instance = wave.current;
     const colors = palette.current?.[mode];
@@ -138,7 +140,7 @@ export function VoiceWave({ mode, dim, levelRef }: Props) {
     };
     tick();
     return () => cancelAnimationFrame(frame);
-  }, [mode, width, levelRef]);
+  }, [mode, size, levelRef]);
 
   return <div ref={host} className={`es-wave${dim ? " es-wave-dim" : ""}`} aria-hidden />;
 }

@@ -1,4 +1,4 @@
-// Pure rules for the live view (spec 0003, Feature design and Value sourcing): who has the floor, the caption,
+// Pure rules for the live view (spec 0003, Feature design and Value sourcing): who has the floor, the turns,
 // the clocks, and how a voice level becomes a wave amplitude. No I/O here, so each rule is easy to check alone.
 
 /** Who has the floor while live (spec 0003, voice state machine). */
@@ -21,27 +21,47 @@ export function nextVoice(voice: Voice, event: VoiceEvent): Voice {
   }
 }
 
-/** The tutor caption: the text of its current reply, and whether the next spoken text starts a new one. */
-export interface Caption {
+/** One turn of the talk as the bot sends it (spec 0007): the window holds these and draws them, nothing more. */
+export interface Turn {
+  seq: number;
+  speaker: "learner" | "tutor";
+  /** The whole text so far; empty while your turn waits for words. */
   text: string;
-  startNew: boolean;
+  /** True when Sam was cut off; always false for the learner. */
+  interrupted: boolean;
+  /** True while the turn can still change. */
+  open: boolean;
 }
 
-export const EMPTY_CAPTION: Caption = { text: "", startNew: true };
-
-/** You started speaking: keep the last caption on screen, but the next spoken text starts a new one (AC-7). */
-export const captionOnUserSpeech = (caption: Caption): Caption => ({ ...caption, startNew: true });
-
-/** One spoken BotOutput: start a new caption or grow the current one, trimmed and joined with one space (AC-7). */
-export function captionOnSpoken(caption: Caption, text: string): Caption {
-  const part = text.trim();
-  if (!part) return caption;
-  if (caption.startNew || !caption.text) return { text: part, startNew: false };
-  return { text: `${caption.text} ${part}`, startNew: false };
+/** The `turn` server message data as a Turn, or null for any wrong field (AC-9). */
+export function parseTurn(data: unknown): Turn | null {
+  if (typeof data !== "object" || data === null) return null;
+  const d = data as Record<string, unknown>;
+  if (d.type !== "turn" || typeof d.seq !== "number" || !Number.isInteger(d.seq) || d.seq < 1) return null;
+  if (d.speaker !== "learner" && d.speaker !== "tutor") return null;
+  if (typeof d.text !== "string" || typeof d.interrupted !== "boolean" || typeof d.open !== "boolean") return null;
+  return { seq: d.seq, speaker: d.speaker, text: d.text, interrupted: d.interrupted, open: d.open };
 }
 
-/** The caption is muted unless the tutor is speaking its current reply. */
-export const captionMuted = (caption: Caption, voice: Voice) => caption.startNew || voice !== "speaking";
+/** The list with this turn's `seq` replaced or added, sorted by `seq`; a turn with no text that is closed is removed. */
+export function applyTurn(turns: Turn[], turn: Turn): Turn[] {
+  const rest = turns.filter((t) => t.seq !== turn.seq);
+  if (!turn.text && !turn.open) return rest;
+  return [...rest, turn].sort((a, b) => a.seq - b.seq);
+}
+
+/** The list without turns that have no text: a bubble still waiting when the talk ends goes away (AC-7). */
+export const endPending = (turns: Turn[]): Turn[] => turns.filter((t) => t.text !== "");
+
+/** Media query for Reduce motion, the one source for the wave and for following the latest turn (AC-10). */
+export const REDUCE_MOTION = "(prefers-reduced-motion: reduce)";
+
+/** How close to the bottom, in px, still counts as following the latest turn (spec 0007). */
+export const FOLLOW_SLACK_PX = 24;
+
+/** Whether a scroller is at its bottom, within FOLLOW_SLACK_PX. */
+export const atBottom = (scrollTop: number, scrollHeight: number, clientHeight: number) =>
+  scrollHeight - scrollTop - clientHeight <= FOLLOW_SLACK_PX;
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
 

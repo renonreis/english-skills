@@ -1,6 +1,7 @@
 /*
- * The window frame (spec 0003, Screen layout; AC-12): header, a stage that scrolls with the caption area when they
- * do not fit, and the actions row pinned at the bottom. Values come from styles/tokens.css only.
+ * The window frame (spec 0003, Screen layout; AC-12): header, a stage that scrolls when it does not fit, and the
+ * actions row pinned at the bottom. While a talk is on screen the layout goes compact (spec 0007, AC-6): a small wave,
+ * a one line state, and the transcript stack as the only part that scrolls. Values come from styles/tokens.css only.
  */
 .es-window {
   display: flex;
@@ -91,6 +92,70 @@
   color: var(--tq-color-fg-muted);
   font-size: var(--tq-font-size-sm);
   line-height: var(--es-leading-body);
+}
+
+/* Compact: connecting, live, and after a talk while its turns are still on screen (spec 0007, AC-6, AC-7). */
+.es-stage-compact {
+  flex: none;
+  justify-content: flex-start;
+  gap: var(--tq-space-3);
+  padding: var(--tq-space-2) 0 var(--tq-space-3);
+}
+.es-stage-compact .es-wave {
+  height: var(--es-wave-height-compact);
+}
+.es-stage-compact .es-state {
+  flex-direction: row;
+  align-items: baseline;
+  gap: var(--tq-space-3);
+}
+.es-stage-compact .es-state-title {
+  min-width: 0;
+  font-size: var(--tq-font-size-xl);
+  letter-spacing: var(--es-tracking-caption);
+  line-height: var(--es-leading-caption);
+}
+.es-stage-compact .es-state-line {
+  display: none;
+}
+
+/* The stack takes what is left, at least 160 px, and is the only part that scrolls. */
+.es-transcript {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--tq-space-2);
+  min-height: 160px;
+}
+.es-stack {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: var(--tq-space-4);
+  align-self: stretch;
+  min-height: 160px;
+  padding: var(--tq-space-2) 0;
+  overflow-y: auto;
+  border-top: 1px solid var(--tq-color-border-default);
+}
+.es-stack > * {
+  flex: none;
+}
+.es-stack:focus-visible {
+  outline-offset: -2px;
+}
+.es-latest {
+  flex: none;
+}
+
+/* Notices sit under the stack so they stay in view (spec 0007). */
+.es-under {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--tq-space-3);
+  padding: var(--tq-space-2) 0 var(--tq-space-3);
 }
 
 .es-bottom {

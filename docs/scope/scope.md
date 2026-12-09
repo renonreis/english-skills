@@ -131,10 +131,10 @@ Show what you said and what the tutor said, turn by turn, as it happens, so you 
 **Done when:** each of your turns appears once it is transcribed, the tutor's text appears as it speaks, an interrupted reply shows only what was actually said, and the view scrolls to the latest turn.
 - [x] Design it (spec): `/architect live transcript`
 - [ ] Build it: `/develop live transcript`
-  - [ ] The turn rule shared: `TurnTracker`, with the recorder moved onto it (AC-2, AC-3, AC-4, AC-8)
-  - [ ] The bot sends turns: `TurnFeed` and the `turn` message (AC-1, AC-8, AC-11)
+  - [x] The turn rule shared: `TurnTracker`, with the recorder moved onto it (AC-2, AC-3, AC-4, AC-8)
+  - [x] The bot sends turns: `TurnFeed` and the `turn` message (AC-1, AC-8, AC-11)
   - [ ] The design in Paper: compact live view, pending, cut off, Latest, after Stop (AC-6, AC-7)
-  - [ ] The window keeps and draws turns: `live.ts`, `Transcript`, compact layout, follow the latest (AC-1, AC-2, AC-5, AC-6, AC-7, AC-9)
+  - [x] The window keeps and draws turns: `live.ts`, `Transcript`, compact layout, follow the latest (AC-1, AC-2, AC-5, AC-6, AC-7, AC-9)
   - [ ] Accessibility and the verify walk (AC-10, AC-6)
 - [ ] Verify it: `/check verify live transcript`
 Spec [0007](../specs/0007-live-transcript/index.md) · code in `bot/`, `app/src/`

@@ -1,10 +1,10 @@
-// What was said (spec 0003, TranscriptBubble; AC-7, AC-10): the tutor talks big, you talk boxed.
+// What was said (spec 0003, TranscriptBubble; spec 0007): the tutor talks big, you talk boxed.
 
 interface Props {
   speaker: "you" | "tutor";
   text: string;
   muted?: boolean;
-  /** Adds the CUT OFF label (kept for later features; spec 0002 has no interrupted state). */
+  /** A reply you cut off: dimmed, with the CUT OFF label (spec 0007, AC-4). */
   cutOff?: boolean;
   /** Three dots while your words are being transcribed. */
   pending?: boolean;

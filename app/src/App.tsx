@@ -1,5 +1,5 @@
 // The tutor window (spec 0001 lifecycle, spec 0003 look): start the bot, wait for ready, then talk over local
-// WebRTC. Every state uses the same frame: header, a scrolling stage, the caption area, and pinned actions.
+// WebRTC. Every state uses the same frame: header, a scrolling stage, and pinned actions; a talk adds the transcript.
 
 import { LogLevel, logger, PipecatClient, RTVIEvent } from "@pipecat-ai/client-js";
 import { PipecatClientAudio, PipecatClientProvider } from "@pipecat-ai/client-react";
@@ -20,13 +20,12 @@ import {
   restartBot,
 } from "./botLink";
 import {
-  type Caption,
-  captionMuted,
-  captionOnSpoken,
-  captionOnUserSpeech,
-  EMPTY_CAPTION,
+  applyTurn,
+  endPending,
   formatSessionClock,
   nextVoice,
+  parseTurn,
+  type Turn,
   type Voice,
   type VoiceEvent,
   waveModeFor,
@@ -36,7 +35,7 @@ import { HeadphonesIcon, WarningIcon } from "./ui/icons";
 import { Notice } from "./ui/Notice";
 import { StatusPill, type Tone } from "./ui/StatusPill";
 import { TalkButton } from "./ui/TalkButton";
-import { TranscriptBubble } from "./ui/TranscriptBubble";
+import { Transcript } from "./ui/Transcript";
 import { VoiceWave } from "./ui/VoiceWave";
 import "./App.css";
 
@@ -151,7 +150,7 @@ function pillFor(phase: Phase, clock: string): { tone: Tone; label: string } {
   }
 }
 
-/** Shown on `echo_suspected`; it stays until the next Start, Stop, or Disconnected (AC-9). */
+/** Shown under the transcript on `echo_suspected`; it stays until the next Start, Stop, or Disconnected (AC-9). */
 const ECHO_NOTICE = (
   <Notice tone="informative" icon={<HeadphonesIcon />} title="The tutor may be hearing itself" body="Use headphones." />
 );
@@ -162,7 +161,8 @@ export default function App() {
   const [info, setInfo] = useState<BotInfo | null>(null);
   const [phase, setPhase] = useState<Phase>({ kind: "starting" });
   const [voice, setVoice] = useState<Voice>("your-turn");
-  const [caption, setCaption] = useState<Caption>(EMPTY_CAPTION);
+  // The turns the bot sent, drawn as they are (spec 0007). Cleared at Start and on a bot restart, never at Stop.
+  const [turns, setTurns] = useState<Turn[]>([]);
   const [echoSuspected, setEchoSuspected] = useState(false);
   // The last `engine_error` code of this talk; Disconnected shows its line until the next Start (AC-9).
   const [engineError, setEngineError] = useState<string | null>(null);
@@ -189,11 +189,11 @@ export default function App() {
           : silent;
   }, [voice]);
 
-  /** Back to a quiet live view: wave at rest, no caption, no clock, no notice, levels at 0. */
+  /** Back to a quiet live view: wave at rest, no clock, no notice, levels at 0. The turns stay for reading back. */
   const resetLive = useCallback(() => {
     session.current++;
     setVoice("your-turn");
-    setCaption(EMPTY_CAPTION);
+    setTurns(endPending);
     setEchoSuspected(false);
     setLiveSince(null);
     level.current = silent;
@@ -258,6 +258,7 @@ export default function App() {
     }
     console.info("Microphone settings", JSON.stringify(probe));
     resetLive();
+    setTurns([]);
     setEngineError(null);
     const current = session.current;
     const live =
@@ -279,13 +280,7 @@ export default function App() {
       enableMic: true,
       enableCam: false,
     });
-    pc.on(
-      RTVIEvent.UserStartedSpeaking,
-      live(() => {
-        setVoice((v) => nextVoice(v, "user-started"));
-        setCaption(captionOnUserSpeech);
-      }),
-    );
+    pc.on(RTVIEvent.UserStartedSpeaking, onVoice("user-started"));
     pc.on(RTVIEvent.UserStoppedSpeaking, onVoice("user-stopped"));
     pc.on(RTVIEvent.BotStartedSpeaking, onVoice("bot-started"));
     pc.on(RTVIEvent.BotStoppedSpeaking, onVoice("bot-stopped"));
@@ -294,12 +289,6 @@ export default function App() {
       RTVIEvent.TrackStarted,
       live((track: MediaStreamTrack, participant?: { local?: boolean }) => {
         if (track.kind === "audio" && !participant?.local) manager.meterBotTrack(track);
-      }),
-    );
-    pc.on(
-      RTVIEvent.BotOutput,
-      live((data: { text?: string; spoken?: boolean }) => {
-        if (data.spoken && data.text) setCaption((c) => captionOnSpoken(c, data.text as string));
       }),
     );
     pc.on(
@@ -314,6 +303,10 @@ export default function App() {
       live((data: { type?: string; code?: string }) => {
         if (data.type === "echo_suspected") setEchoSuspected(true);
         else if (data.type === "engine_error") setEngineError(data.code ?? "gemini_error");
+        else if (data.type === "turn") {
+          const turn = parseTurn(data);
+          if (turn) setTurns((list) => applyTurn(list, turn));
+        }
       }),
     );
     setClient(pc);
@@ -343,6 +336,7 @@ export default function App() {
 
   const restart = async () => {
     resetLive();
+    setTurns([]);
     await client?.disconnect().catch(() => {});
     setClient(null);
     mic.current = null;
@@ -392,6 +386,9 @@ export default function App() {
   const pill = pillFor(phase, liveSince === null ? "00:00" : formatSessionClock(now - liveSince));
   const showWave = ["starting", "connecting", "ready", "disconnected", "live"].includes(phase.kind);
   const waveDim = phase.kind === "starting" || phase.kind === "connecting" || phase.kind === "disconnected";
+  // Compact while a talk is on screen: connecting, live, and after it while its turns stay for reading back (AC-6, AC-7).
+  const afterTalk = phase.kind === "ready" || phase.kind === "disconnected";
+  const compact = phase.kind === "connecting" || isLive || (afterTalk && turns.length > 0);
 
   let stageNotice: ReactNode = null;
   if (phase.kind === "missing") {
@@ -441,7 +438,7 @@ export default function App() {
       </header>
 
       <main className="es-scroll">
-        <section className="es-stage">
+        <section className={`es-stage${compact ? " es-stage-compact" : ""}`}>
           {showWave && <VoiceWave mode={isLive ? waveModeFor(voice) : "idle"} dim={waveDim} levelRef={level} />}
           <div className="es-state">
             <p className={`es-label${block.tutor ? " es-label-tutor" : ""}`}>{block.label}</p>
@@ -450,16 +447,15 @@ export default function App() {
             </h1>
             <p className="es-state-line">{block.line}</p>
           </div>
-          {stageNotice}
+          {!compact && stageNotice}
         </section>
 
-        {isLive && (
-          <section className="es-bottom" aria-label="Tutor caption">
-            {caption.text && (
-              <TranscriptBubble speaker="tutor" text={caption.text} muted={captionMuted(caption, voice)} />
-            )}
+        {compact && <Transcript turns={turns} />}
+        {compact && (echoSuspected || stageNotice) && (
+          <div className="es-under">
             {echoSuspected && ECHO_NOTICE}
-          </section>
+            {stageNotice}
+          </div>
         )}
         {phase.kind === "missing" && (
           <section className="es-bottom" aria-label="What is missing">
