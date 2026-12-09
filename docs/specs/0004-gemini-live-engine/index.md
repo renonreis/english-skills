@@ -1,7 +1,7 @@
 # 0004. Gemini Live as the tutor's voice engine
 
 **Date**: 2026-12-08
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 
