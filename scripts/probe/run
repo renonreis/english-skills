@@ -1,35 +1,28 @@
 #!/bin/zsh
-# Latency probe (spec 0001): start the bot alone, play three recorded turns
-# into it over WebRTC, and print each turn's timing and the latency summary.
-# Close the app first. STT_ENGINE=whisper scripts/probe/run checks the fallback.
-# The budget counts only on a quiet Mac: 1 minute load average under 4 at start.
+# Latency probe (spec 0004, AC-13): start the bot alone, play three turns spoken
+# by macOS `say` into it over WebRTC, and print each `Gemini turn:` line and the
+# latency summary against AC-9. Close the app first. The bot reads your Gemini
+# key from the Keychain as in the app; the probe passes none. It uses the
+# internet and a little of your free tier.
 set -u
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 PY="$ROOT/bot/.venv/bin/python"
 WORK="${TMPDIR:-/tmp}/english-skills-probe"
 PORT=7861
 mkdir -p "$WORK"
-# 1 minute load average, read before the bot adds its own load.
-LOAD=$(sysctl -n vm.loadavg | awk '{print $2}')
-[ -f "$WORK/turns.wav" ] || "$PY" "$ROOT/scripts/probe/make_turns.py" "$WORK/turns.wav"
+[ -f "$WORK/turns-say.wav" ] || "$PY" "$ROOT/scripts/probe/make_turns.py" "$WORK/turns-say.wav" || exit 1
 cd "$ROOT/bot"
 BOT_TOKEN=probe BOT_PORT=$PORT "$PY" -m tutor_bot > "$WORK/bot.log" 2>&1 &
 BOT=$!
 # Wait for the bot to exit: one still shutting down writes into the next run's log.
 trap 'kill $BOT 2>/dev/null; wait $BOT 2>/dev/null' EXIT
-for i in $(seq 1 120); do
+for i in $(seq 1 60); do
   h=$(curl -s -H "Authorization: Bearer probe" http://127.0.0.1:$PORT/health)
   echo "$h" | grep -q '"ready"' && break
   echo "$h" | grep -qE '"status":"(failed|missing)"' && { echo "bot not ready: $h"; exit 1; }
   sleep 0.5
 done
-"$PY" "$ROOT/scripts/probe/client.py" $PORT probe 50 "$WORK/turns.wav"
-grep -aoE "Turn timing.*|ERROR.*" "$WORK/bot.log"
-# Finished and held turns, from the start of silence (spec 0001, probe summary).
-# A fallback engine answers to the earlier budget, 2.0 s and 2.5 s.
-TARGETS=()
-if [ "${STT_ENGINE:-}" = whisper ] || [ "${TTS_ENGINE:-}" = kokoro ]; then
-  TARGETS=(TARGET_MEDIAN=2.0 CEILING=2.5)
-fi
-env LOAD=$LOAD $TARGETS "$ROOT/scripts/probe/summary" "$WORK/bot.log"
+"$PY" "$ROOT/scripts/probe/client.py" $PORT probe 45 "$WORK/turns-say.wav"
+grep -aoE "Gemini (turn|barge in|session resumed|greeting).*|ERROR.*" "$WORK/bot.log"
+"$ROOT/scripts/probe/summary" "$WORK/bot.log"
 echo "full log: $WORK/bot.log"

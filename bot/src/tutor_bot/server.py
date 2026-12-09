@@ -1,8 +1,8 @@
-"""The bot's HTTP surface on 127.0.0.1 (spec 0001).
+"""The bot's HTTP surface on 127.0.0.1 (specs 0001 and 0004).
 
 GET /health, POST /api/offer, PATCH /api/offer. Every request needs the per
 launch bearer token, the loopback Host, and (when a browser sends one) an
-Origin from the Tauri window. Only one conversation runs at a time.
+Origin from the Tauri window. Only one talk runs at a time.
 """
 
 import asyncio
@@ -22,15 +22,15 @@ from pipecat.transports.smallwebrtc.request_handler import (
 
 from . import readiness
 from .config import Config
-from .ollama_server import PrivateOllama, find_binary
-from .pipeline import run_session
+from .gemini import run_session
+from .logs import KeyMask
 
 TAURI_ORIGINS = ["tauri://localhost", "http://tauri.localhost", "http://localhost:1420"]
 
 
-def create_app(config: Config) -> FastAPI:
-    state = readiness.Readiness()
-    ollama = PrivateOllama(find_binary(config.ollama_bin))
+def create_app(config: Config, key_mask: KeyMask | None = None) -> FastAPI:
+    """The FastAPI app: the guard, /health, and the WebRTC offer endpoints."""
+    state = readiness.Readiness(remember_key=key_mask.remember if key_mask else lambda _key: None)
     # No ICE servers: host candidates on loopback are all a local session needs.
     webrtc = SmallWebRTCRequestHandler(ice_servers=[], connection_mode=ConnectionMode.SINGLE)
     sessions: set[asyncio.Task] = set()
@@ -38,14 +38,8 @@ def create_app(config: Config) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
-        starting = asyncio.create_task(ollama.start())
-        readiness.start_loading(config, state)
         yield
-        starting.cancel()
-        if state.loader is not None:
-            state.loader.cancel()
         await webrtc.close()
-        await ollama.stop()
 
     app = FastAPI(lifespan=lifespan)
 
@@ -73,26 +67,20 @@ def create_app(config: Config) -> FastAPI:
 
     @app.get("/health")
     async def health():
-        return await readiness.health(config, ollama, state)
+        return await readiness.health(config, state)
 
     @app.post("/api/offer")
     async def offer(request: Request):
-        status = await readiness.health(config, ollama, state)
-        if status["status"] != "ready":
-            raise HTTPException(status_code=503, detail=status)
+        status = await readiness.health(config, state)
+        key = state.key
+        if status["status"] != "ready" or key is None:
+            raise HTTPException(status_code=503, detail=status if status["status"] != "ready" else readiness.LOADING)
         body = SmallWebRTCRequest.from_dict(await request.json())
         if not body.pc_id and any(not t.done() for t in sessions):
             raise HTTPException(status_code=409, detail="a session is already live")
 
         async def start(connection):
-            async def on_model_error():
-                # The server or a runner may have died: restart it and warm the models again
-                # now, so the next Start does not find the bot still loading.
-                state.warmed.clear()
-                await ollama.ensure_running()
-                await readiness.health(config, ollama, state)
-
-            task = asyncio.create_task(run_session(connection, config, ollama.base_url, on_model_error))
+            task = asyncio.create_task(run_session(connection, config, key, state.hold_quota))
             sessions.add(task)
             task.add_done_callback(sessions.discard)
 

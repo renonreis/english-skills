@@ -1,35 +1,26 @@
-# Models
+# Model
 
-Exact ids the bot uses by default (spec 0001). Change them with the env vars in `.env.example`; `scripts/setup` downloads them.
+The tutor runs on one cloud model (spec 0004): Google's Gemini Live hears you, answers, and speaks. Nothing runs on your Mac but the bot process and the window.
 
-| Role | Id | Size | Where it comes from | Env var |
-|---|---|---|---|---|
-| Speech to text (default) | `mlx-community/parakeet-tdt-0.6b-v2` | 4.6 GB on disk, about 1.3 GB in GPU memory | Hugging Face, runs on the GPU through `parakeet-mlx` (bf16) | `STT_ENGINE=parakeet`, `PARAKEET_REPO` |
-| Speech to text (fallback) | `mlx-community/whisper-large-v3-turbo-q4` | 464 MB | Hugging Face, runs on the GPU through MLX; setup downloads it only when selected | `STT_ENGINE=whisper`, `WHISPER_REPO` |
-| Chat | `qwen3.5:4b-q4_K_M` (GGUF) | 3.3 GB on disk | Ollama's llama.cpp runner, in the bot's private Ollama server with the RAM prompt cache off; called with `reasoning_effort: "none"` (thinking off) | `LLM_MODEL` |
-| Text to speech (default) | `phonon:latest` (Gradium Phonon 31M English plus its English voice pack), voice `Freya` | 112 MB on disk, about 0.2 to 0.35 GB loaded | Ollama (0.40.9 or newer, Apple Silicon), in the bot's private Ollama server next to the chat model, streamed through `/v1/audio/speech` | `TTS_ENGINE=phonon`, `TTS_MODEL`, `TTS_VOICE` |
-| Text to speech (fallback) | Kokoro v1.0 ONNX, voice `af_heart` | 310 MB + 27 MB voices | GitHub `thewh1teagle/kokoro-onnx`, cached in `~/.cache/pipecat/kokoro-onnx`; setup downloads it only when selected | `TTS_ENGINE=kokoro`, `TTS_VOICE` |
-| Voice activity | Silero VAD | bundled | inside `pipecat-ai` | `VAD_*` |
-| Turn end | Smart Turn v3 (`smart-turn-v3.2-cpu`) | bundled | inside `pipecat-ai` | none |
+| Setting | Value | Where it is set |
+|---|---|---|
+| Model | `gemini-4-live` | `gemini_model` in `config.toml` (`GEMINI_MODEL`); it must start with `gemini-` |
+| Voice | `Kore` | `gemini_voice` in `config.toml` (`GEMINI_VOICE`); letters only |
+| Language | `en-US` | `GEMINI_LANGUAGE` in `gemini.py` |
+| Thinking | `MINIMAL` | `GEMINI_THINKING_LEVEL` in `gemini.py`; move it to `LOW` if verify finds the recasts worse |
+| Context compression | sliding window from 8,000 tokens | `GEMINI_CONTEXT_TRIGGER_TOKENS` (4,000 to 32,000) |
+| Turn detection | Gemini's server VAD, Google's defaults | nothing local decides turns |
+| API version | `v1beta` | the SDK default `v1` answers 404 on the Live socket |
+| API key | macOS Keychain, service `english-skills`, account `gemini_api_key` | `scripts/setup --key` |
 
-## Why Qwen 3.5 4B and not Gemma 4 E4B
+## Free tier
 
-Spec 0001 named Gemma 4 E4B (thought to be about 3 GB) with Qwen 3.5 4B as the fallback. On Ollama, `gemma4:e4b` is about 9.6 GB because it carries its audio and vision encoders, which breaks the memory ceiling (AC-7) on a 16 GB Mac. The engineer chose the fallback on 2026-12-02.
+On the free tier Google may use what you say to improve its products, and human reviewers may read it. The window says so before you talk. A free tier limit ends the talk with a plain line in the window, and `/health` reports `gemini_quota` for 60 s.
 
-Qwen 3.5 thinks before answering by default: 11 s for a five word reply, versus 0.44 s with `reasoning_effort: "none"` (measured 2026-12-02 on the M4).
+## Changing the model or the voice
 
-## Why the GGUF build and not the MLX one (spec 0001, memory fix)
+Edit `gemini_model` or `gemini_voice` in `~/Library/Application Support/english-skills/config.toml` (or run `GEMINI_VOICE=Puck scripts/setup`), then quit and open the app again. A model your key cannot use shows as `gemini_model` in the window.
 
-Ollama's MLX runner keeps a snapshot of Qwen 3.5's running state for every distinct prompt and never frees it: about 100 MB per turn, 4.1 to 7.9 GB over 6 short sessions (measured 2026-12-02). The GGUF build runs on llama.cpp, whose RAM prompt cache can be turned off with `LLAMA_ARG_CACHE_RAM=0`; then the runner stayed at 1.36 GB. It answers about 0.13 s later (0.51 s first text against 0.38 s). The bot starts its own Ollama server so that setting always holds. After upgrading from the MLX build, run `scripts/setup` again once, so `config.toml` names the new model.
+## Before spec 0004
 
-## Why Parakeet and not Whisper (spec 0001, latency update)
-
-Whisper large-v3-turbo always encodes a 30 s window, so every turn cost about 1.1 s before the tutor could start. Parakeet TDT 0.6B v2 transcribed the same learner sentences in 0.16 s (median, M4) with the same accuracy, and kept the learner's mistakes ("I go", "she don't") so the tutor can recast them. It is English only. If it mishears you, set `STT_ENGINE=whisper` and run `scripts/setup`.
-
-## Why Phonon and not Kokoro (spec 0001, speech model spike)
-
-Kokoro synthesizes a whole chunk on the CPU before any of it plays: 0.97 s for a 15 word reply, slower while the chat model generates. Phonon runs on the GPU inside the bot's private Ollama and streams as it generates: the same reply took 0.12 s alone and 0.28 s while the chat model generated, and its runner stayed flat over 60 replies (measured 2026-12-03 on the M4). Freya is only in `phonon:latest` (`phonon:31m-en` is the same checkpoint with just the `default` voice). The 40M checkpoints are noncommercial, so `scripts/setup` stops if the pulled tag's license is not Apache 2.0. Freya was picked by ear among five voices; `ollama show phonon:latest` lists all 40. To go back to Kokoro, run `TTS_ENGINE=kokoro scripts/setup`.
-
-## Credits
-
-Phonon 31M English is by Gradium, released under Apache 2.0 (https://huggingface.co/gradium/phonon-31m-en). Parakeet TDT 0.6B v2 is by NVIDIA, released under CC-BY-4.0 (https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2). The MLX conversion is by the mlx-community, and `parakeet-mlx` (Apache-2.0) is by senstella.
+The tutor used to run Parakeet (speech to text), Qwen 3.5 4B (chat), and Phonon (voice) on a private Ollama server, about 9 GB of models. That design is in [spec 0001](../docs/specs/0001-stack-architecture/index.md) and in git history. `scripts/setup` prints the commands that delete those models when they are still on disk.
