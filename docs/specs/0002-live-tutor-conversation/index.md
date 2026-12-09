@@ -1,7 +1,7 @@
 # 0002. A tutor you can understand who follows what you said
 
 **Date**: 2026-12-07 (update 2026-12-08, from the Gemini Live spike: a held turn whose words end in a full stop is released after 1.0 s; a repeat request replays Sam's last reply word for word at 0.75x)
-**Status**: Superseded by [0004](../0004-gemini-live-engine/index.md) (2026-12-08: the conversation moved to Gemini Live; feature 5's next design carries over `persona_v4`, recasts, and asking the last question again in simpler words)
+**Status**: Superseded by [0004](../0004-gemini-live-engine/index.md) (2026-12-08: the conversation moved to Gemini Live; feature 5's Gemini design is [0005](../0005-live-tutor-conversation-gemini/index.md), which carries over `persona_v4`, recasts, and asking the last question again in simpler words)
 
 ## Summary
 

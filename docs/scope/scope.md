@@ -94,7 +94,7 @@ Spec [0003](../specs/0003-design-system-ui-foundation/index.md) · design in Pap
 
 ## Release 1: Smallest usable tutor
 
-### 5. Live tutor conversation · needs a decision
+### 5. Live tutor conversation · in-progress
 Press start, talk in English, and the tutor answers by voice. You can cut in while it speaks and it stops. It keeps the conversation going and recasts your mistakes naturally inside its reply. This slice is the walking skeleton, now on Gemini Live (feature 10).
 **Done when:**
 - You hold a spoken conversation of at least 10 turns.
@@ -102,11 +102,17 @@ Press start, talk in English, and the tutor answers by voice. You can cut in whi
 - Speaking over it stops it within a moment, and a pause in the middle of your sentence does not cut you off.
 - It does not hear its own voice through the speakers.
 - At least one of your mistakes per few turns comes back recast correctly.
-- Its speech is slow and clear enough for you to follow.
+- Its speech is clear enough for you to follow, at Gemini's own pace (you chose not to slow it, spec 0005).
 - The app tells you plainly when Gemini is not reachable or a session limit is near.
-- [ ] Design it (spec): `/architect live tutor conversation`
+- [x] Design it (spec): `/architect live tutor conversation`
+- [ ] Build it: `/develop live tutor conversation`
+  - [ ] Sam's prompt on Gemini: `PERSONA_V5` (AC-1 to AC-6)
+  - [ ] No held state in the window (AC-7)
+  - [ ] Echo watch from the end of your turn (AC-8)
+- [ ] Verify it: `/check verify live tutor conversation`
+Spec [0005](../specs/0005-live-tutor-conversation-gemini/index.md) · code in `bot/`, `app/src/`
 
-Redesign for Gemini Live (pivot, 2026-12-08): spec [0002](../specs/0002-live-tutor-conversation/index.md) was designed for the local pipeline and none of it was built. `/architect` writes the Gemini design, marks 0002 superseded, and carries over what still holds (the `persona_v4` prompt, recasts, repeating the last question in simpler words).
+Redesign for Gemini Live (pivot, 2026-12-08): spec [0002](../specs/0002-live-tutor-conversation/index.md) was designed for the local pipeline and none of it was built. Spec 0005 (2026-12-09) is the Gemini design: voice `Kore` at Gemini's own pace, `persona_v4` carried over as `PERSONA_V5`, the held state removed.
 
 ## Release 2: See what was said
 
@@ -144,6 +150,7 @@ Out of scope for the current build pass, kept so the plan stays honest.
 - **Pronunciation feedback**: score or comment on how you pronounce words · needs a decision
 - **Paid Gemini tier**: billing with a monthly cap, so your voice is not used to train Google's models and sessions can run longer with context compression (modeled at USD 5 to 13 an hour, not confirmed on an invoice) · needs a decision
 - **Offline mode**: the local pipeline (Parakeet, Qwen, Phonon) removed in the Gemini pivot; spec 0001 and the spikes keep how it worked
+- **Voice picker at onboarding**: list Gemini's preset voices and let you choose Sam's voice (from spec 0005; `Kore` until then)
 - **Light theme**: a light window from Triquetra's light tokens (from spec 0003)
 - **Packaged app for others**: a signed, installable app bundle, where each person brings their own Gemini key · needs a decision
 
