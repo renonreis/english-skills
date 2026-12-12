@@ -1,6 +1,6 @@
 # 0006. Session history in one SQLite file the bot writes
 
-**Date**: 2026-12-09
+**Date**: 2026-12-09 (update 2026-12-12: Sam's words are read where the audio output pushes them, so a cut reply keeps only what had played; Gemini sends the text about 2 s ahead of the voice, and the first push of the frame kept words nobody heard)
 **Status**: In Progress
 
 ## Summary
@@ -18,7 +18,7 @@ From the next build on, every talk is saved on your Mac as text: who said what, 
 **Acceptance criteria** (checked with pytest and with the commands in [verify.md](verify.md)):
 - **AC-1 (a talk is saved)**: After a talk where you speak at least once and then press Stop, `history.sqlite3` holds one `session` row with `started_at`, `ended_at`, `end_reason` `stopped`, `scenario_id` `free_talk`, `scenario_name` `Free talk`, the `model`, `voice`, and `prompt` the talk used, and one `turn` row for Sam's greeting, each of your turns, and each of Sam's replies, ordered by `seq` in the order they started, each with `speaker`, `text`, and `at`.
 - **AC-2 (late words stay with their turn)**: Your words that Gemini transcribes after Sam has started to answer are stored on your turn, not on the turn after it. pytest feeds the frames of such a turn and checks the stored text.
-- **AC-3 (a cut reply)**: A reply you cut off is stored with `interrupted` 1 and only the text Gemini sent before the cut; a reply that ran to its end has `interrupted` 0.
+- **AC-3 (a cut reply)**: A reply you cut off is stored with `interrupted` 1 and only the text that had played before the cut; a reply that ran to its end has `interrupted` 0.
 - **AC-4 (nothing said, nothing kept)**: A talk where you never say a word leaves no `session` row, and a turn of yours with no transcript text leaves no `turn` row.
 - **AC-5 (Gemini ends the talk)**: A talk Gemini ends (spec 0004's `engine_error`) is saved with `end_reason` set to the same code the window gets (`internet`, `gemini_quota`, `gemini_key_invalid`, or `gemini_error`).
 - **AC-6 (a crash keeps what was said)**: After the bot is killed in the middle of a talk (`kill -9`), every turn of yours already transcribed and every reply Sam finished is still in the file. On the next bot start, that open session gets `ended_at` set to its last turn's `at` and `end_reason` `lost`; an open session with no turn of yours is removed.
@@ -125,7 +125,7 @@ Every `History` method runs its SQL on one worker thread (`concurrent.futures.Th
 - `UserStartedSpeakingFrame` (downstream): opens your turn in memory with the next `seq` and `at` now. No row yet.
 - `TranscriptionFrame` with text: goes to your open turn, or, when none is open, to your last turn (the late words of AC-2). The first text inserts the row (`add_turn`); later text calls `append_learner_text`, joined with one space.
 - `BotStartedSpeakingFrame` (downstream): opens Sam's turn in memory with the next `seq` and `at` now.
-- `TTSTextFrame` with text: added to Sam's open turn.
+- `TTSTextFrame` with text, as pushed by the audio output (when it plays): added to Sam's open turn.
 - `InterruptionFrame` (downstream) while Sam speaks: marks Sam's open turn interrupted.
 - `BotStoppedSpeakingFrame` (downstream): writes Sam's turn (`add_turn`) when it has text, then closes it.
 - The end of `run_session` (in a `finally`): writes Sam's open turn if it has text, then `end_session` with the reason: the code `EngineErrorWatch` sent if it ended the talk, else `stopped`.
@@ -140,7 +140,7 @@ Every `History` method runs its SQL on one worker thread (`concurrent.futures.Th
 | Start a session | `prompt` | `persona.PERSONA_ID`, a new constant beside `PERSONA_V5` |
 | Save your turn | `text` | `TranscriptionFrame.text` (Gemini's input transcript), stripped, joined with spaces |
 | Save your turn | `at` | the bot's UTC clock at your `UserStartedSpeakingFrame` |
-| Save Sam's turn | `text` | `TTSTextFrame.text` (Gemini's output transcript), stripped, joined with spaces |
+| Save Sam's turn | `text` | `TTSTextFrame.text` (Gemini's output transcript) as pushed by the audio output, stripped, joined with spaces |
 | Save Sam's turn | `at` | the bot's UTC clock at `BotStartedSpeakingFrame` |
 | Save Sam's turn | `interrupted` | an `InterruptionFrame` while Sam's turn is open |
 | Order turns | `seq` | a counter in `SessionRecorder`, taken when a turn starts |

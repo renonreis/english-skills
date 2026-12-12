@@ -7,7 +7,7 @@ Build and open the debug app first: `cd app && pnpm tauri build --debug && open 
 - [ ] Press Start, let Sam greet you, then say two sentences one turn at a time → each of your turns is a filled bubble on the right that grows as words come, each of Sam's replies is large text on the left that grows as Sam speaks, in the order they started, each once → AC-1
 - [ ] Press Start and say nothing for a few seconds, then cough once → while you make noise your turn shows three dots; once Sam answers, a turn that got no words leaves nothing on screen → AC-2
 - [ ] Say a sentence and keep talking a few words after a pause, watching the stack as Sam starts to answer → your last words appear in your own bubble, never in Sam's text and never in a new bubble → AC-3
-- [ ] Ask "Tell me a long story", then talk over Sam in the middle → the reply stops at the text Gemini sent before the cut, dimmed, with a CUT OFF label; a reply that ran to its end has neither → AC-4
+- [ ] Ask "Tell me a long story", then talk over Sam in the middle → the reply stops where the voice stopped (give or take a word), dimmed, with a CUT OFF label; a reply that ran to its end has neither → AC-4
 - [ ] Let Sam speak for 8 or more lines so the stack scrolls, then watch without touching it → the view stays at the bottom as text grows → AC-5
 - [ ] Scroll up with the trackpad while Sam is speaking → the view stops following, the next words do not move it, and a Latest button appears below the stack; press Latest → it jumps to the bottom, follows again, and the button goes away → AC-5
 - [ ] Scroll up, press Stop, then Start again → the old turns are gone and the new talk follows from the first turn → AC-5, AC-7

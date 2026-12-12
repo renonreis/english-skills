@@ -1,7 +1,8 @@
 """The turn rule and the turn feed (spec 0007): plain frames in, turns and `turn` messages out."""
 
 import asyncio
-from typing import Any
+from typing import Any, cast
+from unittest.mock import MagicMock
 
 from pipecat.frames.frames import (
     BotStartedSpeakingFrame,
@@ -14,6 +15,7 @@ from pipecat.frames.frames import (
 )
 from pipecat.observers.base_observer import FramePushed
 from pipecat.processors.frame_processor import FrameDirection
+from pipecat.transports.base_output import BaseOutputTransport
 
 from tutor_bot.turns import Turn, TurnFeed, TurnTracker, turn_message
 
@@ -201,10 +203,14 @@ def test_direction_matters_for_the_signals_but_not_for_the_text():
 # The feed
 
 
-def pushed(frame, first_push: bool = True) -> FramePushed:
+def pushed(frame, first_push: bool = True, source: Any = None) -> FramePushed:
+    """A push as the observers see it; Sam's words come from the audio output unless a source is given."""
     no_processor: Any = None
+    sender: Any = source
+    if sender is None and isinstance(frame, TTSTextFrame):
+        sender = MagicMock(spec=BaseOutputTransport)
     return FramePushed(
-        source=no_processor,
+        source=cast(Any, sender),
         destination=no_processor,
         frame=frame,
         direction=FrameDirection.DOWNSTREAM,
@@ -267,6 +273,21 @@ def test_the_feed_sends_a_message_per_changed_turn_in_order():  # AC-1
 
 def test_the_feed_ignores_frames_that_are_not_a_first_push():
     assert feed_messages([pushed(UserStartedSpeakingFrame(), first_push=False)]) == []
+
+
+def test_sams_words_count_when_they_play_not_when_gemini_sends_them():  # AC-4
+    gemini: Any = object()
+    sent = feed_messages(
+        [
+            pushed(BotStartedSpeakingFrame()),
+            pushed(sam("I baked"), source=gemini),
+            pushed(sam("I baked"), first_push=False, source=MagicMock(spec=BaseOutputTransport)),
+            pushed(sam("a cake."), source=gemini),  # still queued at the cut: never played
+            pushed(InterruptionFrame()),
+            pushed(BotStoppedSpeakingFrame()),
+        ]
+    )
+    assert (sent[-1]["text"], sent[-1]["interrupted"]) == ("I baked", True)
 
 
 def test_the_feed_needs_no_history():  # AC-8

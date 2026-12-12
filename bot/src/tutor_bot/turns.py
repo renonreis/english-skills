@@ -27,6 +27,7 @@ from pipecat.frames.frames import (
 )
 from pipecat.observers.base_observer import BaseObserver, FramePushed
 from pipecat.processors.frame_processor import FrameDirection
+from pipecat.transports.base_output import BaseOutputTransport
 
 LEARNER = "learner"
 TUTOR = "tutor"
@@ -151,7 +152,7 @@ class TurnTracker:
         return self._report(changed)
 
     def interrupted(self) -> tuple[Turn, ...]:
-        """You cut Sam off: the open reply is marked, and keeps only what was sent before the cut."""
+        """You cut Sam off: the open reply is marked, and keeps only what had played before the cut."""
         rec = self._tutor
         if rec is None or rec.interrupted:
             return ()
@@ -197,6 +198,19 @@ class TurnTracker:
         return ()
 
 
+def reads_push(data: FramePushed) -> bool:
+    """Whether the turn rule reads this push of a frame (pure).
+
+    Sam's words are read where the audio output pushes them, which is when they
+    play. Gemini sends them about 2 s ahead of the voice, and the output drops
+    what is still queued at a cut, so reading them earlier would keep words
+    nobody heard. Every other frame is read at its first push.
+    """
+    if isinstance(data.frame, TTSTextFrame):
+        return isinstance(data.source, BaseOutputTransport)
+    return data.first_push
+
+
 def turn_message(turn: Turn) -> dict:
     """The `turn` server message for one turn: the whole text every time, so the window replaces (pure)."""
     return {
@@ -222,7 +236,7 @@ class TurnFeed(BaseObserver):
         self._tracker = TurnTracker()
 
     async def on_push_frame(self, data: FramePushed):
-        if not data.first_push:
+        if not reads_push(data):
             return
         for turn in self._tracker.on_frame(data.frame, data.direction):
             try:

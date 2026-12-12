@@ -1,6 +1,6 @@
 # 0007. A live transcript the bot feeds to the window
 
-**Date**: 2026-12-09
+**Date**: 2026-12-09 (update 2026-12-12: Sam's words are read where the audio output pushes them, so a cut reply keeps only what had played; Gemini sends the text about 2 s ahead of the voice, and the first push of the frame kept words nobody heard)
 **Status**: In Progress
 
 ## Summary
@@ -20,7 +20,7 @@ While you talk, the window shows the conversation as a stack of turns: what you 
 - **AC-1 (turns appear)**: In a talk, each of your turns appears as a filled bubble on the right once Gemini transcribes it, and grows as more words come. Each of Sam's replies appears as large text on the left and grows as Sam speaks. Turns are in the order they started, and each one appears once.
 - **AC-2 (waiting for your words)**: From the moment you start speaking until your first words arrive, your turn shows as the pending bubble (three dots). A turn of yours that gets no words (noise, a cough) leaves nothing on screen once Sam starts to answer.
 - **AC-3 (late words stay with their turn)**: Words Gemini transcribes after Sam has started to answer land in your turn, not in Sam's or a new one. pytest feeds the frames of such a turn to the shared tracker and checks the turns it reports.
-- **AC-4 (a cut reply)**: A reply you cut off shows only the text Gemini sent before the cut, dimmed, with a CUT OFF label. A reply that ran to its end has no label and is not dimmed.
+- **AC-4 (a cut reply)**: A reply you cut off shows only the text that had played before the cut, dimmed, with a CUT OFF label. A reply that ran to its end has no label and is not dimmed.
 - **AC-5 (it follows, and lets go)**: While the view is at the bottom, it stays at the bottom as text grows. When you scroll up, it stops following and a Latest button appears below the stack. Pressing Latest, or a new Start, jumps to the bottom and follows again.
 - **AC-6 (layout)**: While connecting and live, the wave is compact, the state block is one line (label and title, no sentence under it), and the stack fills the rest of the window and is the only part that scrolls. At the smallest window (360 × 480) nothing is clipped, the header and the Stop button stay in place, and the stack is at least 160 px tall even with the echo notice showing.
 - **AC-7 (after Stop)**: After Stop, or a dropped connection, the turns stay on screen in the Ready and Disconnected states (the layout stays compact while there are turns) until the next Start clears them. A pending bubble still waiting when the talk ends is removed. Restarting the tutor clears them. In Setup needed, Microphone blocked, and Tutor stopped the stack is not shown.
@@ -72,7 +72,7 @@ In the window, `Turn` is the same five fields (without `type`), held in a list s
 **State transitions** (a turn in the tracker, the same rule as spec 0006's `SessionRecorder`):
 
 - Your turn: opens at `UserStartedSpeakingFrame` with empty text, or at its first words when none was open. It takes words while it is the turn you are in, or your last turn when none is open (late words). It closes when Sam's turn opens, when your next turn opens, or when the talk ends.
-- Sam's turn: opens at `BotStartedSpeakingFrame` or at its first text. It takes `TTSTextFrame` text. `InterruptionFrame` while it is open sets `interrupted`. It closes at `BotStoppedSpeakingFrame` or when the talk ends.
+- Sam's turn: opens at `BotStartedSpeakingFrame` or at its first text. It takes `TTSTextFrame` text from the audio output's push (`reads_push`), so words count when they play. `InterruptionFrame` while it is open sets `interrupted`. It closes at `BotStoppedSpeakingFrame` or when the talk ends.
 - Each change reports the changed turns, so a close and an open that happen together report both.
 
 **API surface** (no HTTP route; one server message and a few pure functions):
@@ -94,7 +94,7 @@ In the window, `Turn` is the same five fields (without `type`), held in a list s
 | Show your turn | its text | `TranscriptionFrame.text`, stripped, joined with one space (the same rule as spec 0006) |
 | Show your turn | which turn late words join | `learner_target`: the turn you are in, else your last (spec 0006), moved into `TurnTracker` |
 | Show your turn | the pending dots | the turn has empty `text` and `open` is true (from the tracker) |
-| Show Sam's turn | its text | `TTSTextFrame.text`, stripped, joined with one space |
+| Show Sam's turn | its text | `TTSTextFrame.text` as pushed by the audio output, stripped, joined with one space |
 | Show Sam's turn | the CUT OFF label and the dimming | `interrupted`, set by `InterruptionFrame` while Sam's turn is open |
 | Order the stack | the order | `seq`, the tracker's counter, taken when a turn starts |
 | Hide an empty turn | whether a turn with no words shows | `text` empty and `open` false means hidden; `endPending` at Stop and Disconnected |
@@ -117,7 +117,7 @@ In the window, `Turn` is the same five fields (without `type`), held in a list s
 **Critical test scenarios** (each maps to an acceptance criterion):
 - Happy path: you speak, Gemini transcribes, Sam answers; the stack shows your bubble, then Sam's text growing, in order, and follows to the bottom, verifies AC-1, AC-5.
 - Late words: Gemini sends your last words after Sam starts; they stay in your turn, verifies AC-3.
-- A cut reply: you talk over Sam; the reply stops at what was sent, dimmed, with CUT OFF, verifies AC-4.
+- A cut reply: you talk over Sam; the reply stops at what had played, dimmed, with CUT OFF, verifies AC-4.
 - Noise: a cough opens your turn and no words come; the dots show, then vanish when Sam starts, verifies AC-2.
 - History off: `HISTORY_PATH=off`, the stack still fills, verifies AC-8.
 - Stop and read back: press Stop; the turns stay; Start clears them, verifies AC-7.

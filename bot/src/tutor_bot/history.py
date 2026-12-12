@@ -30,7 +30,7 @@ from loguru import logger
 from pipecat.frames.frames import TranscriptionFrame
 from pipecat.observers.base_observer import BaseObserver, FramePushed
 
-from .turns import LEARNER, TUTOR, Turn, TurnTracker
+from .turns import LEARNER, TUTOR, Turn, TurnTracker, reads_push
 
 _T = TypeVar("_T")
 
@@ -482,7 +482,7 @@ class SessionRecorder(BaseObserver):
             await self._safe(self._history.end_session(self._session_id, utc_iso(self._clock()), reason))
 
     async def on_push_frame(self, data: FramePushed):
-        if not data.first_push or self._session_id is None:
+        if self._session_id is None or not reads_push(data):
             return
         frame = data.frame
         words = frame.text.strip() if isinstance(frame, TranscriptionFrame) else None

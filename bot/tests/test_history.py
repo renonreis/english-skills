@@ -4,6 +4,7 @@ import asyncio
 import sqlite3
 import stat
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 from pipecat.frames.frames import (
@@ -17,6 +18,7 @@ from pipecat.frames.frames import (
 )
 from pipecat.observers.base_observer import FramePushed
 from pipecat.processors.frame_processor import FrameDirection
+from pipecat.transports.base_output import BaseOutputTransport
 
 from tutor_bot import gemini, history
 from tutor_bot.config import Config
@@ -242,9 +244,10 @@ def test_the_database_refuses_an_empty_turn_and_an_interrupted_learner(store):
 
 
 def downstream(frame) -> FramePushed:
-    no_processor: Any = None  # the recorder reads only the frame, its direction, and first_push
+    no_processor: Any = None  # the recorder reads only Sam's words' source: the audio output
+    source = MagicMock(spec=BaseOutputTransport) if isinstance(frame, TTSTextFrame) else no_processor
     return FramePushed(
-        source=no_processor, destination=no_processor, frame=frame, direction=FrameDirection.DOWNSTREAM, timestamp=0
+        source=source, destination=no_processor, frame=frame, direction=FrameDirection.DOWNSTREAM, timestamp=0
     )
 
 
