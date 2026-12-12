@@ -16,11 +16,12 @@ A macOS only English tutor you talk to out loud: a Python voice bot behind a sma
 ## Commands
 
 ```bash
-# Install: the bot venv, your Gemini API key in the Keychain (asked once; --key replaces it),
-# the app's config.toml, the window's packages
+# Install: the bot venv, the app's config.toml, the window's packages. The app asks for your Gemini
+# API key when first opened; scripts/setup --key stores or replaces it from the terminal
 scripts/setup && (cd app && pnpm install)
-# Build and open the debug app (it spawns the bot; logs in ~/Library/Logs/english-skills/)
-cd app && pnpm tauri build --debug && open "src-tauri/target/debug/bundle/macos/English Skills.app"
+# Build and open the debug app (it spawns the bot; logs in ~/Library/Logs/english-skills/).
+# build-app signs it so a rebuild keeps the microphone permission (spec 0008)
+scripts/build-app && open "app/src-tauri/target/debug/bundle/macos/English Skills.app"
 # Lint, format, and types (the pre-commit hooks; install them once with `uvx pre-commit install`)
 uvx pre-commit run --all-files
 # Test (CI runs these plus the window build and clippy on every push)
@@ -42,7 +43,7 @@ Stored in `docs/specs/`. Format: `docs/specs/NNNN-title.md`, or `docs/specs/NNNN
 - One error pattern: expected failures are values, not crashes. The bot reports them on `/health` as `status`, `missing`, and a `fix` command, and the window shows them; Rust commands return `Result<_, String>`. Exceptions are for bugs: log them, never swallow them in silence.
 - Types: TypeScript strict as `app/tsconfig.json` sets it; Python type hints on public functions, checked by pyright in basic mode.
 - Docstrings: every public module, class, and function in `bot/` and `scripts/` says what it does and why; TS and Rust exports get a one line doc comment.
-- Layout: keep the scaffold. `bot/src/tutor_bot/` (voice pipeline), `app/src/` (React UI), `app/src-tauri/src/` (Rust shell), `scripts/` (setup, latency probes, the key log check), `docs/` (scope and specs). No new top level folder without a spec.
+- Layout: keep the scaffold. `bot/src/tutor_bot/` (voice pipeline), `app/src/` (React UI), `app/src-tauri/src/` (Rust shell), `scripts/` (setup, the app build, latency probes, the key log check), `docs/` (scope and specs). No new top level folder without a spec.
 - Tests: pytest covers the bot's pure logic in `bot/tests/`; anything that needs the real app or a voice is proven by `/check verify` against the spec's `verify.md`.
 - Network: the bot listens on `127.0.0.1` behind the spawn token. Google's Gemini is the only outside service (the Live session, the end of talk review in `review.py`, and the model check in `readiness.py`); never add a call to another one. The session history stays on this Mac, as text, with no audio.
 - Secrets: the Gemini API key lives only in the Keychain. Never put it in an environment variable, a file, a process argument, or a log.

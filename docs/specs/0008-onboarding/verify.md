@@ -25,10 +25,10 @@ To get a fresh start: quit the app, then `tccutil reset Microphone com.renonreis
 ## Commands
 - [ ] `scripts/check-key-not-logged` after the steps above → 0 matches in every `bot.log*` and `ui.log*` → AC-6
 - [ ] `ps -Eww -p "$(pgrep -f 'python -m tutor_bot')" | grep -c AIza` → 0 → AC-6
-- [ ] `codesign -d -r- "app/src-tauri/target/debug/bundle/macos/English Skills.app"` → `designated => identifier "com.renonreis.englishskills"` → AC-2
-- [ ] `cargo test --manifest-path app/src-tauri/Cargo.toml` → the command builder cases pass → AC-6, AC-7
-- [ ] `cargo test --manifest-path app/src-tauri/Cargo.toml -- --ignored` → the round trip under the service `english-skills-test` passes and removes its item; your real item is untouched → AC-4
-- [ ] `(cd bot && .venv/bin/pytest)` → pass, including the recheck cases → AC-4, AC-5
+- [x] `codesign -d -r- "app/src-tauri/target/debug/bundle/macos/English Skills.app"` → `designated => identifier "com.renonreis.englishskills"` → AC-2
+- [x] `cargo test --manifest-path app/src-tauri/Cargo.toml` → the command builder cases pass → AC-6, AC-7
+- [x] `cargo test --manifest-path app/src-tauri/Cargo.toml -- --ignored` → the round trip under the service `english-skills-test` passes and removes its item; your real item is untouched → AC-4
+- [x] `(cd bot && .venv/bin/pytest)` → pass, including the recheck cases → AC-4, AC-5
 - [ ] `scripts/setup` with no stored key → it does not ask; it says the app will → AC-10
 
 ## Acceptance-criteria coverage
@@ -39,3 +39,7 @@ To get a fresh start: quit the app, then `tccutil reset Microphone com.renonreis
 - [ ] Whether the key screen shows comes from `/health` `missing` → covered by the fresh start, random key, and Ready steps
 - [ ] The key that is stored is the field's value, trimmed → covered by the paste step (vary: paste with a trailing space or newline)
 - [ ] Checking ends on the first real `/health` answer after the recheck → covered by the random key and real key steps
+
+## Results, 2026-12-12
+
+Only the ticked commands have been run, and they passed. No manual step has been run in the app. The steps that delete the stored API key are not to be run on the user's Mac (their choice); the microphone steps do not touch the key.
