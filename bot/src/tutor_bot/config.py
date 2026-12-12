@@ -3,12 +3,13 @@
 The app sets BOT_PORT, BOT_TOKEN, BOT_PARENT_PID, GEMINI_MODEL, GEMINI_VOICE,
 and GEMINI_REVIEW_MODEL at spawn. Everything else has a default. The Gemini API key is
 never part of this: the bot reads it from the Keychain (`keychain.py`).
-HISTORY_PATH places the session history file (spec 0006).
+HISTORY_PATH places the session history file (spec 0006), and your voice pick
+lives beside it (spec 0009).
 """
 
 import os
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 DEFAULT_PORT = 7860
@@ -20,7 +21,10 @@ DEFAULT_REVIEW_MODEL = "gemini-4-hydrogen"
 # talk stays inside the free tier's per minute token limit (spec 0004, AC-7).
 DEFAULT_CONTEXT_TRIGGER_TOKENS = 8000
 CONTEXT_TRIGGER_RANGE = (4000, 32000)
-_VOICE_PATTERN = re.compile(r"[A-Za-z]+")
+# Letters and digits in groups joined by single hyphens: kore, en-gb-tutor-1.
+_VOICE_PATTERN = re.compile(r"[A-Za-z0-9]+(-[A-Za-z0-9]+)*")
+VOICE_ID_LIMIT = 64
+VOICE_FILE = "voice.json"
 HISTORY_OFF = "off"
 HISTORY_SUFFIX = ".sqlite3"
 
@@ -28,6 +32,11 @@ HISTORY_SUFFIX = ".sqlite3"
 def default_history_path() -> Path:
     """Where the session history lives unless HISTORY_PATH says otherwise (spec 0006)."""
     return Path.home() / "Library/Application Support/english-skills/history.sqlite3"
+
+
+def voice_path_beside(history_path: Path | None) -> Path:
+    """Where your voice pick lives: beside the history file, or its default folder when history is off (pure)."""
+    return (history_path or default_history_path()).with_name(VOICE_FILE)
 
 
 @dataclass(frozen=True)
@@ -43,13 +52,14 @@ class Config:
     # None means history is off (HISTORY_PATH=off).
     history_path: Path | None = None
     review_model: str = DEFAULT_REVIEW_MODEL
+    voice_path: Path = field(default_factory=lambda: voice_path_beside(None))
 
     def __repr__(self) -> str:
         # The spawn token is a secret too: never print it.
         return (
             f"Config(port={self.port}, gemini_model={self.gemini_model!r}, gemini_voice={self.gemini_voice!r}, "
             f"context_trigger_tokens={self.context_trigger_tokens}, parent_pid={self.parent_pid}, "
-            f"history_path={self.history_path}, review_model={self.review_model!r})"
+            f"history_path={self.history_path}, review_model={self.review_model!r}, voice_path={self.voice_path})"
         )
 
 
@@ -61,11 +71,19 @@ def parse_model(raw: str | None, var: str = "GEMINI_MODEL", default: str = DEFAU
     return model
 
 
+def is_voice_id(voice: str) -> bool:
+    """Whether a text has the shape of a Gemini voice id, studio or library (pure)."""
+    return len(voice) <= VOICE_ID_LIMIT and _VOICE_PATTERN.fullmatch(voice) is not None
+
+
 def parse_voice(raw: str | None) -> str:
-    """The Gemini voice name; exits unless it is letters only."""
+    """The Gemini voice id; exits unless it has the shape of one."""
     voice = (raw if raw is not None else DEFAULT_GEMINI_VOICE).strip()
-    if not _VOICE_PATTERN.fullmatch(voice):
-        raise SystemExit(f"GEMINI_VOICE must be a voice name in letters only, like Kore, not {voice!r}.")
+    if not is_voice_id(voice):
+        raise SystemExit(
+            "GEMINI_VOICE must be a voice id like Kore or en-gb-tutor-1: letters and digits, "
+            f"joined by single hyphens, at most {VOICE_ID_LIMIT} characters, not {voice!r}."
+        )
     return voice
 
 
@@ -130,6 +148,7 @@ def load() -> Config:
     token = os.getenv("BOT_TOKEN", "")
     if not token:
         raise SystemExit("BOT_TOKEN is required (the app sets it at spawn).")
+    history_path = parse_history_path(os.getenv("HISTORY_PATH"))
     return Config(
         port=parse_port(os.getenv("BOT_PORT")),
         token=token,
@@ -137,6 +156,7 @@ def load() -> Config:
         gemini_voice=parse_voice(os.getenv("GEMINI_VOICE")),
         context_trigger_tokens=parse_trigger_tokens(os.getenv("GEMINI_CONTEXT_TRIGGER_TOKENS")),
         parent_pid=parse_parent_pid(os.getenv("BOT_PARENT_PID")),
-        history_path=parse_history_path(os.getenv("HISTORY_PATH")),
+        history_path=history_path,
         review_model=parse_model(os.getenv("GEMINI_REVIEW_MODEL"), "GEMINI_REVIEW_MODEL", DEFAULT_REVIEW_MODEL),
+        voice_path=voice_path_beside(history_path),
     )

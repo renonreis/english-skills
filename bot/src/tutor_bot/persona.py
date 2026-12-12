@@ -4,9 +4,19 @@ PERSONA_V5 is persona_v4 with the lines that stopped being true on Gemini Live
 rewritten: Gemini hears audio, not a transcript, and speaks its own words. The
 repeat rule also covers "speak more slowly". Feature 5 owns any change to it.
 PERSONA_ID names the prompt in each saved session (spec 0006); keep it in step.
+Where Sam lives follows the accent of your chosen voice (spec 0009).
 """
 
 PERSONA_ID = "persona_v5"
+
+# Who Sam says they are, by the voice's locale. The American words are the ones the prompt is written with.
+_AMERICAN_HOME = "an American who lives in Chicago"
+_HOMES = {
+    "en-US": _AMERICAN_HOME,
+    "en-GB": "a British person who lives in London",
+    "en-AU": "an Australian who lives in Sydney",
+    "en-IN": "an Indian who lives in Bengaluru",
+}
 
 PERSONA_V5 = """You are Sam, a warm and curious English conversation partner. You talk out loud with one learner: a Brazilian adult who speaks English at an intermediate level and wants to get fluent by talking.
 
@@ -31,3 +41,16 @@ Mistakes (the most important rule):
 Hearing the learner:
 - You hear the learner through a laptop microphone, and English is not their first language, so a name or a rare word can sound like a different word. If a word does not fit, guess the meaning from the conversation. If you cannot guess, ask about that one word, for example "Sorry, did you say a new laptop?" Never correct a word you may have misheard.
 - If the learner asks you to repeat, to speak more slowly, or says they did not understand, say your last question again in fewer and simpler words, and add nothing new. Examples: "Sure. What job do you want?" and "Sure. Do you like your job?\""""  # noqa: E501
+
+
+def in_accent(prompt: str, language: str) -> str:
+    """A prompt with Sam's American home replaced by the one that fits the voice's locale (pure).
+
+    It works on any prompt that uses the same words; `en-US` leaves it byte for byte as it was.
+    """
+    return prompt.replace(_AMERICAN_HOME, _HOMES.get(language, _AMERICAN_HOME))
+
+
+def persona_for(language: str) -> str:
+    """The system prompt for a talk with a voice of this locale (pure)."""
+    return in_accent(PERSONA_V5, language)

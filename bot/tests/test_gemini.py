@@ -29,6 +29,7 @@ from websockets.asyncio.server import serve
 from tutor_bot import gemini
 from tutor_bot.config import Config
 from tutor_bot.persona import PERSONA_V5
+from tutor_bot.voices import VoiceChoice, default_choice
 
 SAMPLES = json.loads((Path(__file__).parent / "data" / "engine_errors.json").read_text())["samples"]
 
@@ -53,7 +54,8 @@ def test_is_gemini_3_or_later(version, expected):
 
 
 def test_service_settings():
-    service = gemini.gemini_service(Config(port=1, token="t", gemini_voice="Puck", context_trigger_tokens=9000), "k")
+    config = Config(port=1, token="t", context_trigger_tokens=9000)
+    service = gemini.gemini_service(config, "k", voice=default_choice("Puck"))
     settings = service._settings
     assert settings.model == "gemini-4-live"
     assert settings.voice == "Puck"
@@ -65,6 +67,15 @@ def test_service_settings():
     compression = settings.context_window_compression
     assert compression.enabled and compression.trigger_tokens == 9000  # pyright: ignore[reportAttributeAccessIssue]
     assert service._is_gemini_3
+
+
+def test_service_speaks_with_the_chosen_voice_and_accent():
+    choice = VoiceChoice("en-gb-tutor-1", "en-GB", "Tutor 1")
+    settings = gemini.gemini_service(Config(port=1, token="t"), "k", voice=choice)._settings
+    assert (settings.voice, settings.language) == ("en-gb-tutor-1", "en-GB")
+    instruction = settings.system_instruction
+    assert isinstance(instruction, str)
+    assert "a British person who lives in London" in instruction and "Chicago" not in instruction
 
 
 def test_rms():
@@ -247,7 +258,7 @@ def test_a_stuck_audio_send_drops_the_socket_and_the_next_session_hears_it_all(m
         resumed_with.append(self._session_resumption_handle)
 
     monkeypatch.setattr(gemini.GeminiLiveLLMService, "_reconnect", reconnect)
-    service = gemini.gemini_service(Config(port=1, token="t"), "k")
+    service = gemini.gemini_service(Config(port=1, token="t"), "k", voice=default_choice("Kore"))
     stuck_on, during, after = tone(0.5, 3000), tone(0.5, 4000), tone(0.5, 5000)
 
     async def drive():
@@ -301,7 +312,7 @@ def test_a_stuck_audio_send_drops_the_socket_and_the_next_session_hears_it_all(m
 
 
 def test_audio_gemini_has_ended_your_turn_on_is_not_kept(monkeypatch):
-    service = gemini.gemini_service(Config(port=1, token="t"), "k")
+    service = gemini.gemini_service(Config(port=1, token="t"), "k", voice=default_choice("Kore"))
 
     async def ignore(*_args, **_kwargs):
         pass
@@ -316,3 +327,20 @@ def test_audio_gemini_has_ended_your_turn_on_is_not_kept(monkeypatch):
 
     asyncio.run(drive())
     assert not service._unanswered
+
+
+@pytest.mark.parametrize(
+    ("reason", "retries"),
+    [("No matching speaker voice found for name: nosuchvoice and language: en-US", False), ("Internal error.", True)],
+)
+def test_a_rejected_voice_ends_the_talk_without_a_reconnect(reason, retries, monkeypatch):
+    service = gemini.gemini_service(Config(port=1, token="t"), "k", voice=default_choice("Kore"))
+    pushed: list[dict[str, Any]] = []
+
+    async def push_error(**kwargs):
+        pushed.append(kwargs)
+
+    monkeypatch.setattr(service, "push_error", push_error)
+    error = APIError(1007, {"error": {"message": reason}})
+    assert asyncio.run(service._handle_connection_error(error)) is retries
+    assert [p.get("force_treat_as_permanent") for p in pushed] == ([] if retries else [True])

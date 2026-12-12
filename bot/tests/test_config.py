@@ -47,11 +47,24 @@ def test_model_must_start_with_gemini(env, model):
         config.load()
 
 
-@pytest.mark.parametrize("voice", ["", "Kore 2", "Ko-re", "kore!"])
-def test_voice_letters_only(env, voice):
+@pytest.mark.parametrize("voice", ["", "Kore 2", "-kore", "kore-", "en--gb", "kore!", "a" * 65])
+def test_voice_id_shape(env, voice):
     env.setenv("GEMINI_VOICE", voice)
-    with pytest.raises(SystemExit, match="letters only"):
+    with pytest.raises(SystemExit, match="voice id"):
         config.load()
+
+
+@pytest.mark.parametrize("voice", ["Kore", "kore", "en-gb-tutor-1", "a" * 64])
+def test_voice_ids_accepted(env, voice):
+    env.setenv("GEMINI_VOICE", voice)
+    assert config.load().gemini_voice == voice
+
+
+def test_voice_file_sits_beside_the_history(env, tmp_path):
+    env.setenv("HISTORY_PATH", str(tmp_path / "h.sqlite3"))
+    assert config.load().voice_path == tmp_path / "voice.json"
+    env.setenv("HISTORY_PATH", "off")
+    assert config.load().voice_path == config.default_history_path().with_name("voice.json")
 
 
 @pytest.mark.parametrize("raw", ["3999", "32001", "0", "-8000"])

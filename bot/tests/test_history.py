@@ -23,6 +23,7 @@ from pipecat.transports.base_output import BaseOutputTransport
 from tutor_bot import gemini, history
 from tutor_bot.config import Config
 from tutor_bot.history import Feedback, FeedbackItem, History, HistoryFailure, SessionMeta
+from tutor_bot.voices import VoiceChoice
 
 
 def run(coro):
@@ -103,12 +104,13 @@ def test_end_reasons_cover_every_engine_error_code():
 
 
 def test_session_meta_is_free_talk_with_the_talks_settings():
-    m = gemini.session_meta(Config(port=1, token="t", gemini_voice="Puck"), 0.0)
+    choice = VoiceChoice("en-gb-tutor-1", "en-GB", "Tutor 1")
+    m = gemini.session_meta(Config(port=1, token="t"), 0.0, voice=choice)
     assert (m.scenario_id, m.scenario_name, m.model, m.voice, m.prompt) == (
         "free_talk",
         "Free talk",
         "gemini-4-live",
-        "Puck",
+        "en-gb-tutor-1",
         "persona_v5",
     )
 

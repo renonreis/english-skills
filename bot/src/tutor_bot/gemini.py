@@ -52,14 +52,14 @@ from pipecat.workers.runner import WorkerRunner
 
 from .config import Config
 from .history import FREE_TALK, History, SessionMeta, SessionRecorder, utc_iso
-from .persona import PERSONA_ID, PERSONA_V5
+from .persona import PERSONA_ID, persona_for
 from .review import Reviews, talk_message
 from .turns import TurnFeed
+from .voices import VoiceChoice
 
 # MINIMAL is set explicitly: Pipecat would otherwise force LOW. One constant to
 # move back to LOW if verify finds the recasts worse (spec 0004, neutral).
 GEMINI_THINKING_LEVEL = "MINIMAL"
-GEMINI_LANGUAGE = "en-US"
 # Mic loudness (RMS of 16 bit samples) that counts as you speaking, for the latency zero point.
 LOUD_RMS = 500.0
 # After Sam is cut off, how long to wait for your words before calling it echo (tuned in verify).
@@ -78,9 +78,11 @@ REPLAY_TAIL_SECS = 1.0
 QUIET_RMS = 200.0
 GREETING_REQUEST = "Greet me in one short sentence and ask how my day is going."
 
-ENGINE_ERROR_CODES = ("gemini_quota", "gemini_key_invalid", "internet", "gemini_error")
+ENGINE_ERROR_CODES = ("gemini_quota", "gemini_key_invalid", "internet", "gemini_voice", "gemini_error")
 _QUOTA_WORDS = ("resource_exhausted", "quota", "rate limit")
 _KEY_WORDS = ("api key", "api_key_invalid", "permission_denied", "unauthenticated")
+# Google closes with 1007 and these words when it no longer offers the voice (spec 0009).
+_VOICE_WORDS = "no matching speaker voice"
 # The socket closed with no server reason (genai raises APIError 1006 for it).
 _ABNORMAL_CLOSE = 1006
 
@@ -125,7 +127,7 @@ def is_gemini_3_or_later(version: tuple[int, int] | None) -> bool:
 
 
 class Gemini4LiveService(GeminiLiveLLMService):
-    """Pipecat 1.17's Gemini Live service with four changes (spec 0004).
+    """Pipecat 1.17's Gemini Live service with five changes (specs 0004 and 0009).
 
     - `_is_gemini_3` holds for every major version from 3 up, so gemini-4-live
       skips the Gemini 2.5 workarounds (1.17 checks `== 3`).
@@ -139,8 +141,10 @@ class Gemini4LiveService(GeminiLiveLLMService):
       talk goes mute and the cancel queued behind it times out. That reconnect
       opens a new session, which Pipecat seeds with the talk so far, and which
       is then sent the mic audio since Gemini last ended a turn of yours.
+    - A voice Google rejects ends the talk at once. A reconnect cannot help, and
+      it would fail with another error ("session not found") that hides why.
 
-    Check all four on every Pipecat upgrade.
+    Check all five on every Pipecat upgrade.
     """
 
     _send_stalled = False  # the reconnect under way was caused by a stalled send
@@ -192,6 +196,12 @@ class Gemini4LiveService(GeminiLiveLLMService):
             return False
         return True
 
+    async def _handle_connection_error(self, error: Exception) -> bool:
+        if classify_engine_error(error) != "gemini_voice":
+            return await super()._handle_connection_error(error)
+        await self.push_error(error_msg="Gemini refused the voice", exception=error, force_treat_as_permanent=True)
+        return False  # no reconnect
+
     def _drop_stalled_socket(self) -> None:
         """Abort the socket to Gemini; the receive loop sees it lost and reconnects."""
         logger.warning(f"Gemini audio send stalled for {AUDIO_SEND_TIMEOUT_SECS:g}s, dropping the connection")
@@ -214,20 +224,20 @@ class Gemini4LiveService(GeminiLiveLLMService):
             logger.info("Gemini session resumed")
 
 
-def gemini_service(config: Config, api_key: str) -> Gemini4LiveService:
-    """The Gemini Live service with the session settings spec 0004 fixes."""
+def gemini_service(config: Config, api_key: str, *, voice: VoiceChoice) -> Gemini4LiveService:
+    """The Gemini Live service with the session settings spec 0004 fixes, speaking with the chosen voice."""
     return Gemini4LiveService(
         api_key=api_key,
         settings=Gemini4LiveService.Settings(
             model=config.gemini_model,
-            voice=config.gemini_voice,
-            language=GEMINI_LANGUAGE,
+            voice=voice.voice,
+            language=voice.language,
             thinking=ThinkingConfig(thinking_level=GEMINI_THINKING_LEVEL),  # pyright: ignore[reportArgumentType]
             context_window_compression=ContextWindowCompressionParams(
                 enabled=True, trigger_tokens=config.context_trigger_tokens
             ),
         ),
-        system_instruction=PERSONA_V5,
+        system_instruction=persona_for(voice.language),
         # The SDK default v1 answers HTTP 404 on the Live socket.
         http_options=HttpOptions(api_version="v1beta"),
     )
@@ -406,8 +416,8 @@ def classify_engine_error(exception: BaseException | None) -> str:
     """The `engine_error` code for the exception that ended a talk (pure).
 
     Reads the close code and the text: a quota or rate limit is `gemini_quota`,
-    a refused key `gemini_key_invalid`, a lost connection `internet`, anything
-    else `gemini_error`.
+    a refused key `gemini_key_invalid`, a voice Google does not offer
+    `gemini_voice`, a lost connection `internet`, anything else `gemini_error`.
     """
     if exception is None:
         return "gemini_error"
@@ -416,6 +426,8 @@ def classify_engine_error(exception: BaseException | None) -> str:
         return "gemini_quota"
     if any(word in text for word in _KEY_WORDS):
         return "gemini_key_invalid"
+    if _VOICE_WORDS in text:
+        return "gemini_voice"
     if getattr(exception, "code", None) == _ABNORMAL_CLOSE:
         return "internet"
     if isinstance(exception, (OSError, TimeoutError, asyncio.TimeoutError)):
@@ -487,6 +499,8 @@ async def run_session(
     on_quota: Callable[[], None],
     history: History | None = None,
     reviews: Reviews | None = None,
+    *,
+    voice: VoiceChoice,
 ) -> None:
     """One talk on Gemini Live, behind the same WebRTC transport as before.
 
@@ -496,7 +510,7 @@ async def run_session(
         webrtc_connection=connection,
         params=TransportParams(audio_in_enabled=True, audio_out_enabled=True),
     )
-    llm = gemini_service(config, api_key)
+    llm = gemini_service(config, api_key, voice=voice)
     context = LLMContext()
     user_agg, assistant_agg = LLMContextAggregatorPair(context, user_params=user_aggregator_params())
     pipeline = Pipeline([transport.input(), user_agg, llm, transport.output(), assistant_agg])
@@ -524,12 +538,12 @@ async def run_session(
 
     @worker.rtvi.event_handler("on_client_ready")
     async def on_client_ready(_rtvi):
-        logger.info(f"Session started on {config.gemini_model} (voice {config.gemini_voice})")
+        logger.info(f"Session started on {config.gemini_model} (voice {voice.voice}, {voice.language})")
         if reviews is not None:
             reviews.open(talk_id)
             await notify(talk_message(talk_id))
         if recorder is not None:
-            await recorder.start(session_meta(config, time.time()))
+            await recorder.start(session_meta(config, time.time(), voice=voice))
         context.add_message({"role": "user", "content": GREETING_REQUEST})
         await worker.queue_frames([LLMRunFrame()])
 
@@ -549,7 +563,7 @@ async def run_session(
             reviews.finish(talk_id, api_key, feed.turns(), recorder.session_id if recorder is not None else None)
 
 
-def session_meta(config: Config, now: float) -> SessionMeta:
+def session_meta(config: Config, now: float, *, voice: VoiceChoice) -> SessionMeta:
     """What a saved session records about this talk (spec 0006); free talk until feature 7 (pure)."""
     scenario_id, scenario_name = FREE_TALK
     return SessionMeta(
@@ -557,6 +571,6 @@ def session_meta(config: Config, now: float) -> SessionMeta:
         scenario_id=scenario_id,
         scenario_name=scenario_name,
         model=config.gemini_model,
-        voice=config.gemini_voice,
+        voice=voice.voice,
         prompt=PERSONA_ID,
     )

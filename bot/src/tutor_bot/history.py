@@ -36,9 +36,9 @@ _T = TypeVar("_T")
 
 # The default scenario until feature 7 passes the one you pick: (id, name).
 FREE_TALK = ("free_talk", "Free talk")
-# Why a session ended: Stop or app quit, one of spec 0004's engine_error codes, or
+# Why a session ended: Stop or app quit, one of the engine_error codes (specs 0004 and 0009), or
 # closed at the next start because the last run never closed it.
-END_REASONS = ("stopped", "internet", "gemini_quota", "gemini_key_invalid", "gemini_error", "lost")
+END_REASONS = ("stopped", "internet", "gemini_quota", "gemini_key_invalid", "gemini_voice", "gemini_error", "lost")
 FEEDBACK_STATUSES = ("ready", "too_short", "failed")
 FEEDBACK_KINDS = ("mistake", "phrase", "vocabulary")
 LIST_LIMIT_RANGE = (1, 200)
