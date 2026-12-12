@@ -31,7 +31,7 @@ Spec 0001 records the local stack this replaces.
 | 5 | Live tutor conversation | Release 1 | done |
 | 6 | Live transcript | Release 2 | in-progress |
 | 11 | Onboarding | Release 3 | planned |
-| 12 | Voice and accent picker | Release 3 | planned |
+| 12 | Voice and accent picker | Release 3 | in-progress |
 | 7 | Practice scenarios | Release 4 | in-progress |
 | 8 | End of session feedback | Release 5 | planned |
 | 9 | Session history | Release 6 | planned |
@@ -153,10 +153,19 @@ A first run screen that gets the app ready to talk. It asks for the microphone a
 - With the microphone and the key ready, Start works right away, and the window goes straight to the talk on later starts.
 - [ ] Design it (spec): `/architect onboarding`
 
-### 12. Voice and accent picker · needs a decision
+### 12. Voice and accent picker · in-progress
 List Gemini's preset voices and let you choose Sam's voice and accent, then remember the choice. `Kore` stays the default until you pick another. This takes over the Deferred item "Voice picker at onboarding" (spec 0005).
 **Done when:** the window lists the preset voices, you pick one, the next talk uses it, and the choice is still there after a restart.
-- [ ] Design it (spec): `/architect voice and accent picker`
+- [x] Design it (spec): `/architect voice and accent picker`
+- [ ] Build it: `/develop voice and accent picker`
+  - [ ] The chosen voice and accent reach Gemini, with Sam's home to match (AC-2, AC-4, AC-5, AC-8, AC-9)
+  - [ ] The bot lists Google's voices and saves your pick (AC-1, AC-3, AC-7, AC-11)
+  - [ ] The design in Paper: the voice button and the voice screen (AC-1, AC-10)
+  - [ ] The window picker (AC-1, AC-2, AC-6, AC-7, AC-10)
+- [ ] Verify it: `/check verify voice and accent picker`
+Spec [0009](../specs/0009-voice-and-accent-picker/index.md) · code in `bot/`, `app/src/`
+
+Spec 0009 (2026-12-12): voices are listed by accent (American, British, Australian, Indian) from Google's catalog, and the pick is kept in a file of the bot's own, not in `config.toml`. Build it after feature 11.
 
 ## Release 4: Practice with a purpose
 
