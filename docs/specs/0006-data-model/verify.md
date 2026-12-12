@@ -20,3 +20,9 @@ DB="$HOME/Library/Application Support/english-skills/history.sqlite3"
 7. **History off (AC-8).** `scripts/probe/run` with the app closed: the session count is unchanged after it. `(cd bot && HISTORY_PATH=history.db BOT_TOKEN=x .venv/bin/python -m tutor_bot)` exits at once with a message naming `off` and an absolute `.sqlite3` path.
 8. **Store functions (AC-9).** `(cd bot && .venv/bin/pytest tests/test_history.py)` passes.
 9. **Private on disk (AC-10).** `stat -f "%Sp %N" "$HOME/Library/Application Support/english-skills" "$DB"` shows `drwx------` and `-rw-------`. `grep -c AIza "$DB"` prints 0.
+
+## Results, 2026-12-12
+
+- In the debug app, by the user's voice: steps 1 and 2 passed (checked in the file without reading any text).
+- By the agent: steps 8 and 9 passed, and the bad path half of step 7.
+- With synthetic voice against real Gemini on a throwaway history file, without the app's window: steps 3 to 6 passed, and the probe half of step 7. They have not been repeated in the app.
