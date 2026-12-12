@@ -222,7 +222,24 @@ def test_a_transcript_alone_opens_no_turn():
     assert not any(isinstance(f, turn_frames) for f in [*down, *up])
 
 
-def test_a_stalled_audio_send_drops_the_socket_so_it_can_reconnect(monkeypatch):
+def tone(seconds: float, level: int) -> bytes:
+    """A constant signal at 16 kHz mono, so its RMS is its level."""
+    return np.full(int(16000 * seconds), level, dtype=np.int16).tobytes()
+
+
+def mic(pcm: bytes) -> InputAudioRawFrame:
+    return InputAudioRawFrame(audio=pcm, sample_rate=16000, num_channels=1)
+
+
+def test_a_replay_leaves_out_the_quiet_around_the_speech():
+    quiet, speech = tone(2, 20), tone(1, 3000)
+    cut = tone(0.5, 20) + speech + tone(1, 20)
+    assert gemini.speech_span(quiet + speech + quiet, 16000) == cut
+    assert gemini.speech_span(speech, 16000) == speech
+    assert gemini.speech_span(quiet, 16000) == b""
+
+
+def test_a_stuck_audio_send_drops_the_socket_and_the_next_session_hears_it_all(monkeypatch):
     monkeypatch.setattr(gemini, "AUDIO_SEND_TIMEOUT_SECS", 0.2)
     resumed_with = []
 
@@ -231,7 +248,7 @@ def test_a_stalled_audio_send_drops_the_socket_so_it_can_reconnect(monkeypatch):
 
     monkeypatch.setattr(gemini.GeminiLiveLLMService, "_reconnect", reconnect)
     service = gemini.gemini_service(Config(port=1, token="t"), "k")
-    frame = InputAudioRawFrame(audio=bytes(320), sample_rate=16000, num_channels=1)
+    stuck_on, during, after = tone(0.5, 3000), tone(0.5, 4000), tone(0.5, 5000)
 
     async def drive():
         release = asyncio.Event()
@@ -244,7 +261,7 @@ def test_a_stalled_audio_send_drops_the_socket_so_it_can_reconnect(monkeypatch):
         async with serve(never_reads, "127.0.0.1", 0, compression=None) as server:
             port = next(iter(server.sockets)).getsockname()[1]
             client = await connect(f"ws://127.0.0.1:{port}", compression=None)
-            sends = []
+            sends, heard = [], bytearray()
 
             class StalledSession:
                 _ws = client
@@ -254,21 +271,48 @@ def test_a_stalled_audio_send_drops_the_socket_so_it_can_reconnect(monkeypatch):
                     # Far more than the kernel buffers hold, so drain() cannot finish.
                     await client.send(bytes(32 * 1024 * 1024))
 
+            class NewSession:
+                async def send_realtime_input(self, audio):
+                    heard.extend(audio.data)
+
             service._session = StalledSession()  # pyright: ignore[reportAttributeAccessIssue]
             service._ready_for_realtime_input = True
             try:
-                await asyncio.wait_for(service._send_user_audio(frame), 2)
+                await asyncio.wait_for(service._send_user_audio(mic(stuck_on)), 2)
                 await asyncio.wait_for(client.wait_closed(), 2)
-                await service._send_user_audio(frame)  # dropped: nothing more goes to the dead socket
+                await service._send_user_audio(mic(during))  # nothing more goes to the dead socket
                 # The stuck session cannot be resumed; a later, ordinary drop still resumes.
                 service._session_resumption_handle = "stuck"
                 await service._reconnect()
                 service._session_resumption_handle = "healthy"
                 await service._reconnect()
+                service._session = NewSession()  # pyright: ignore[reportAttributeAccessIssue]
+                service._ready_for_realtime_input = True
+                await service._send_user_audio(mic(after))
             finally:  # or a failure would leave both ends open and the test would hang
                 release.set()
                 client.transport.abort()
-            return len(sends)
+            return len(sends), bytes(heard)
 
-    assert asyncio.run(drive()) == 1
+    sends, heard = asyncio.run(drive())
+    assert sends == 1
+    assert heard == stuck_on + during + after
     assert resumed_with == [None, "healthy"]
+
+
+def test_audio_gemini_has_ended_your_turn_on_is_not_kept(monkeypatch):
+    service = gemini.gemini_service(Config(port=1, token="t"), "k")
+
+    async def ignore(*_args, **_kwargs):
+        pass
+
+    monkeypatch.setattr(gemini.GeminiLiveLLMService, "_handle_server_message", ignore)
+    monkeypatch.setattr(service, "push_frame", ignore)
+    ended = LiveServerMessage(voice_activity=VoiceActivity(voice_activity_type=VoiceActivityType.ACTIVITY_END))
+
+    async def drive():
+        await service._send_user_audio(mic(tone(0.5, 3000)))  # no session yet: only kept
+        await service._handle_server_message(ended)
+
+    asyncio.run(drive())
+    assert not service._unanswered
