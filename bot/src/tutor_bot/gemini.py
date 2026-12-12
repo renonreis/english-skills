@@ -66,6 +66,8 @@ LOUD_RMS = 500.0
 ECHO_GRACE_SECS = 3.0
 # Between sending engine_error and cancelling the talk, so the message leaves the transport.
 ENGINE_ERROR_FLUSH_SECS = 0.5
+# A mic chunk normally leaves at once; past this the socket to Gemini has stopped draining.
+AUDIO_SEND_TIMEOUT_SECS = 3.0
 GREETING_REQUEST = "Greet me in one short sentence and ask how my day is going."
 
 ENGINE_ERROR_CODES = ("gemini_quota", "gemini_key_invalid", "internet", "gemini_error")
@@ -102,7 +104,7 @@ def is_gemini_3_or_later(version: tuple[int, int] | None) -> bool:
 
 
 class Gemini4LiveService(GeminiLiveLLMService):
-    """Pipecat 1.17's Gemini Live service with three changes (spec 0004).
+    """Pipecat 1.17's Gemini Live service with four changes (spec 0004).
 
     - `_is_gemini_3` holds for every major version from 3 up, so gemini-4-live
       skips the Gemini 2.5 workarounds (1.17 checks `== 3`).
@@ -111,9 +113,15 @@ class Gemini4LiveService(GeminiLiveLLMService):
       listening state still works.
     - A reconnect that carries a session resumption handle logs
       `Gemini session resumed`.
+    - A mic chunk that cannot be sent in AUDIO_SEND_TIMEOUT_SECS drops the
+      socket, so Pipecat reconnects. Left alone, the send never returns: the
+      talk goes mute and the cancel queued behind it times out. That reconnect
+      opens a new session, which Pipecat seeds with the talk so far.
 
-    Check all three on every Pipecat upgrade.
+    Check all four on every Pipecat upgrade.
     """
+
+    _send_stalled = False  # the reconnect under way was caused by a stalled send
 
     @property
     def _is_gemini_3(self) -> bool:  # pyright: ignore[reportIncompatibleMethodOverride]
@@ -125,7 +133,29 @@ class Gemini4LiveService(GeminiLiveLLMService):
             await self.push_frame(frame)
         await super()._handle_server_message(message)
 
+    async def _send_user_audio(self, frame):
+        try:
+            async with asyncio.timeout(AUDIO_SEND_TIMEOUT_SECS):
+                await super()._send_user_audio(frame)
+        except TimeoutError:
+            self._drop_stalled_socket()
+
+    def _drop_stalled_socket(self) -> None:
+        """Abort the socket to Gemini; the receive loop sees it lost and reconnects."""
+        logger.warning(f"Gemini audio send stalled for {AUDIO_SEND_TIMEOUT_SECS:g}s, dropping the connection")
+        # No more audio until the new session is ready: Pipecat treats a send on a dead socket as fatal.
+        self._ready_for_realtime_input = False
+        self._send_stalled = True
+        # A plain close would wait on the same stuck buffer. google-genai has no public handle on the socket.
+        socket = getattr(self._session, "_ws", None)
+        if socket is not None:
+            socket.transport.abort()
+
     async def _reconnect(self):
+        if self._send_stalled:
+            # Gemini can still hold the stuck session, and refuses to resume it ("already connected", 1008).
+            self._send_stalled = False
+            self._session_resumption_handle = None
         resuming = self._session_resumption_handle is not None
         await super()._reconnect()
         if resuming:
