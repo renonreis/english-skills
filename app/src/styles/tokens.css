@@ -148,6 +148,8 @@
   --es-window-padding: 24px;
   --es-control-height: 44px;
   --es-wave-height: 120px;
+  /* Compact live view (spec 0007): 48 px, as drawn in the Paper "Transcript" artboards. */
+  --es-wave-height-compact: 48px;
   --tq-radius-control: 6px;
   --tq-radius-surface: 8px;
   --tq-radius-overlay: 12px;

@@ -17,7 +17,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 
 Spec 0001 records the local stack this replaces.
 
-**Build order (confirmed 2026-12-09):** finish feature 5 first (build spec 0005), then 6 (live transcript), then 11 and 12 (onboarding, voice and accent picker). After those, decide the data model (3), then build 7 (scenarios), 8, and 9. The sections below follow this order, except feature 3, which stays under Foundations.
+**Build order (confirmed 2026-12-09):** finish feature 5 first (build spec 0005), then 6 (live transcript), then 11 and 12 (onboarding, voice and accent picker). After those, build 7 (scenarios), 8, and 9. The data model (3) was pulled forward and is built (spec 0006, 2026-12-09), so only its verify is open. The sections below follow this order, except feature 3, which stays under Foundations.
 
 ## At a glance
 
@@ -29,7 +29,7 @@ Spec 0001 records the local stack this replaces.
 | 3 | Data model | Foundation | in-progress |
 | 4 | Design system & UI foundation | Foundation | in-progress |
 | 5 | Live tutor conversation | Release 1 | done |
-| 6 | Live transcript | Release 2 | planned |
+| 6 | Live transcript | Release 2 | in-progress |
 | 11 | Onboarding | Release 3 | planned |
 | 12 | Voice and accent picker | Release 3 | planned |
 | 7 | Practice scenarios | Release 4 | planned |
@@ -126,10 +126,20 @@ Redesign for Gemini Live (pivot, 2026-12-08): spec [0002](../specs/0002-live-tut
 
 ## Release 2: See what was said
 
-### 6. Live transcript
+### 6. Live transcript · in-progress
 Show what you said and what the tutor said, turn by turn, as it happens, so you can spot your own mistakes.
 **Done when:** each of your turns appears once it is transcribed, the tutor's text appears as it speaks, an interrupted reply shows only what was actually said, and the view scrolls to the latest turn.
+- [x] Design it (spec): `/architect live transcript`
 - [ ] Build it: `/develop live transcript`
+  - [x] The turn rule shared: `TurnTracker`, with the recorder moved onto it (AC-2, AC-3, AC-4, AC-8)
+  - [x] The bot sends turns: `TurnFeed` and the `turn` message (AC-1, AC-8, AC-11)
+  - [x] The design in Paper: compact live view, pending, cut off, Latest, after Stop (AC-6, AC-7)
+  - [x] The window keeps and draws turns: `live.ts`, `Transcript`, compact layout, follow the latest (AC-1, AC-2, AC-5, AC-6, AC-7, AC-9)
+  - [ ] Accessibility and the verify walk (AC-10, AC-6)
+- [ ] Verify it: `/check verify live transcript`
+Spec [0007](../specs/0007-live-transcript/index.md) · code in `bot/`, `app/src/`
+
+Spec 0007 (2026-12-09): the bot builds the turns with one rule shared with the history and sends them to the window; the live view gets compact and the stack stays after Stop until the next Start.
 
 ## Release 3: First run and your voice
 

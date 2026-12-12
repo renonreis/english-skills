@@ -52,6 +52,7 @@ from pipecat.workers.runner import WorkerRunner
 from .config import Config
 from .history import FREE_TALK, History, SessionMeta, SessionRecorder, utc_iso
 from .persona import PERSONA_ID, PERSONA_V5
+from .turns import TurnFeed
 
 # MINIMAL is set explicitly: Pipecat would otherwise force LOW. One constant to
 # move back to LOW if verify finds the recasts worse (spec 0004, neutral).
@@ -424,7 +425,7 @@ async def run_session(
 
     engine_watch = EngineErrorWatch(llm, notify, on_quota, cancel)
     recorder = SessionRecorder(history) if history is not None else None
-    observers: list[BaseObserver] = [GeminiTurnLog(), EchoWatch(notify), engine_watch]
+    observers: list[BaseObserver] = [GeminiTurnLog(), EchoWatch(notify), engine_watch, TurnFeed(notify)]
     worker = PipelineWorker(
         pipeline,
         params=PipelineParams(enable_metrics=True, enable_usage_metrics=True),
