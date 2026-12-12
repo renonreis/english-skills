@@ -12,6 +12,7 @@ from google.genai.errors import APIError
 from google.genai.types import LiveServerMessage, VoiceActivity, VoiceActivityType
 from pipecat.frames.frames import (
     BotStartedSpeakingFrame,
+    InputAudioRawFrame,
     InterruptionFrame,
     TranscriptionFrame,
     UserStartedSpeakingFrame,
@@ -22,6 +23,8 @@ from pipecat.processors.aggregators.llm_context import LLMContext
 from pipecat.processors.aggregators.llm_response_universal import LLMContextAggregatorPair
 from pipecat.processors.frame_processor import FrameDirection
 from pipecat.tests.utils import run_test
+from websockets.asyncio.client import connect
+from websockets.asyncio.server import serve
 
 from tutor_bot import gemini
 from tutor_bot.config import Config
@@ -217,3 +220,55 @@ def test_a_transcript_alone_opens_no_turn():
     down, up = asyncio.run(run_test(user_agg, frames_to_send=frames_to_send, expected_down_frames=None))
     turn_frames = (UserStartedSpeakingFrame, UserStoppedSpeakingFrame, InterruptionFrame)
     assert not any(isinstance(f, turn_frames) for f in [*down, *up])
+
+
+def test_a_stalled_audio_send_drops_the_socket_so_it_can_reconnect(monkeypatch):
+    monkeypatch.setattr(gemini, "AUDIO_SEND_TIMEOUT_SECS", 0.2)
+    resumed_with = []
+
+    async def reconnect(self):
+        resumed_with.append(self._session_resumption_handle)
+
+    monkeypatch.setattr(gemini.GeminiLiveLLMService, "_reconnect", reconnect)
+    service = gemini.gemini_service(Config(port=1, token="t"), "k")
+    frame = InputAudioRawFrame(audio=bytes(320), sample_rate=16000, num_channels=1)
+
+    async def drive():
+        release = asyncio.Event()
+
+        async def never_reads(server_socket):
+            server_socket.transport.pause_reading()
+            await release.wait()
+            server_socket.transport.abort()
+
+        async with serve(never_reads, "127.0.0.1", 0, compression=None) as server:
+            port = next(iter(server.sockets)).getsockname()[1]
+            client = await connect(f"ws://127.0.0.1:{port}", compression=None)
+            sends = []
+
+            class StalledSession:
+                _ws = client
+
+                async def send_realtime_input(self, **_kwargs):
+                    sends.append(1)
+                    # Far more than the kernel buffers hold, so drain() cannot finish.
+                    await client.send(bytes(32 * 1024 * 1024))
+
+            service._session = StalledSession()  # pyright: ignore[reportAttributeAccessIssue]
+            service._ready_for_realtime_input = True
+            try:
+                await asyncio.wait_for(service._send_user_audio(frame), 2)
+                await asyncio.wait_for(client.wait_closed(), 2)
+                await service._send_user_audio(frame)  # dropped: nothing more goes to the dead socket
+                # The stuck session cannot be resumed; a later, ordinary drop still resumes.
+                service._session_resumption_handle = "stuck"
+                await service._reconnect()
+                service._session_resumption_handle = "healthy"
+                await service._reconnect()
+            finally:  # or a failure would leave both ends open and the test would hang
+                release.set()
+                client.transport.abort()
+            return len(sends)
+
+    assert asyncio.run(drive()) == 1
+    assert resumed_with == [None, "healthy"]
