@@ -31,8 +31,8 @@ Spec 0001 records the local stack this replaces.
 | 5 | Live tutor conversation | Release 1 | done |
 | 6 | Live transcript | Release 2 | in-progress |
 | 11 | Onboarding | Release 3 | in-progress |
-| 12 | Voice and accent picker | Release 3 | planned |
-| 7 | Practice scenarios | Release 4 | planned |
+| 12 | Voice and accent picker | Release 3 | in-progress |
+| 7 | Practice scenarios | Release 4 | in-progress |
 | 8 | End of session feedback | Release 5 | planned |
 | 9 | Session history | Release 6 | planned |
 
@@ -160,17 +160,35 @@ A first run screen that gets the app ready to talk. It asks for the microphone a
 - [ ] Test it: `/test onboarding`
 Spec [0008](../specs/0008-onboarding/index.md) · code in `app/src/`, `app/src-tauri/src/`, `bot/`, `scripts/build-app`
 
-### 12. Voice and accent picker · needs a decision
+### 12. Voice and accent picker · in-progress
 List Gemini's preset voices and let you choose Sam's voice and accent, then remember the choice. `Kore` stays the default until you pick another. This takes over the Deferred item "Voice picker at onboarding" (spec 0005).
 **Done when:** the window lists the preset voices, you pick one, the next talk uses it, and the choice is still there after a restart.
-- [ ] Design it (spec): `/architect voice and accent picker`
+- [x] Design it (spec): `/architect voice and accent picker`
+- [ ] Build it: `/develop voice and accent picker`
+  - [ ] The chosen voice and accent reach Gemini, with Sam's home to match (AC-2, AC-4, AC-5, AC-8, AC-9)
+  - [ ] The bot lists Google's voices and saves your pick (AC-1, AC-3, AC-7, AC-11)
+  - [ ] The design in Paper: the voice button and the voice screen (AC-1, AC-10)
+  - [ ] The window picker (AC-1, AC-2, AC-6, AC-7, AC-10)
+- [ ] Verify it: `/check verify voice and accent picker`
+Spec [0009](../specs/0009-voice-and-accent-picker/index.md) · code in `bot/`, `app/src/`
+
+Spec 0009 (2026-12-12): voices are listed by accent (American, British, Australian, Indian) from Google's catalog, and the pick is kept in a file of the bot's own, not in `config.toml`. Build it after feature 11.
 
 ## Release 4: Practice with a purpose
 
-### 7. Practice scenarios · needs a decision
+### 7. Practice scenarios · in-progress
 Before starting, pick a scenario (job interview, work meeting, small talk, ordering at a café, free talk) that sets the tutor's role and opening line.
 **Done when:** you pick a scenario before starting, the tutor opens in that role and stays in it, and free talk remains the default.
-- [ ] Design it (spec): `/architect practice scenarios`
+- [x] Design it (spec): `/architect practice scenarios`
+- [ ] Build it: `/develop practice scenarios`
+  - [ ] Scenarios in the bot: the list, each part's prompt and opening, the choice on the offer, saved with the talk (AC-3, AC-7, AC-9)
+  - [ ] The picker above Start, the header tag, and the state label (AC-1, AC-2, AC-8)
+  - [ ] The picker in Paper, the smallest window, keyboard, and `design.md` (AC-10)
+  - [ ] One verify talk per scenario (AC-4, AC-5, AC-6)
+- [ ] Verify it: `/check verify practice scenarios`
+Spec [0010](../specs/0010-practice-scenarios/index.md) · code in `bot/`, `app/src/`
+
+Spec 0010 (2026-12-12): the bot owns the five scenarios; you pick one in a dropdown above Start, Sam opens and stays in that part, and Free talk is selected every time the app opens.
 
 ## Release 5: Learn from each session
 
