@@ -1,7 +1,7 @@
 """The bot's HTTP surface on 127.0.0.1 (specs 0001, 0004, and 0011).
 
-GET /health, POST /api/offer, PATCH /api/offer, and GET and POST
-/api/review/{talk}. Every request needs the per launch bearer token, the
+GET /health, POST /api/recheck, POST /api/offer, PATCH /api/offer, and GET and
+POST /api/review/{talk}. Every request needs the per launch bearer token, the
 loopback Host, and (when a browser sends one) an Origin from the Tauri window.
 Only one talk runs at a time.
 """
@@ -79,6 +79,12 @@ def create_app(
     @app.get("/health")
     async def health():
         return {**await readiness.health(config, state), "history": history_health(history)}
+
+    @app.post("/api/recheck")
+    async def recheck():
+        """The window stored a new key: drop the cached answer (spec 0008)."""
+        state.forget()
+        return {"status": "ok"}
 
     @app.post("/api/offer")
     async def offer(request: Request):

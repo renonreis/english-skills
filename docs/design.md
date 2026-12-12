@@ -94,6 +94,20 @@ The header tag is separate from the state label: `offline` outside a talk, `free
 
 Feature 5 owns the tutor's behavior (spec 0005). A pause in the middle of your sentence keeps the window on **Listening** until the tutor answers: there is no separate state for it. After your turn ends the window shows **Thinking** until the tutor starts to speak. When you talk over the tutor it simply stops and the window goes back to listening: there is no interrupted screen (the Paper artboard stays only as a record).
 
+## First run
+
+Before a talk can start, the window takes you through what is missing, microphone first ([spec 0008](specs/0008-onboarding/index.md)). The artboards are the "Onboarding ·" row in Paper. No wave is shown, and Space never starts a talk on these screens.
+
+| Screen | Pill | Label · title · line | Body | Actions |
+|---|---|---|---|---|
+| Microphone, first start | Setup needed | MICROPHONE · Let me hear you · Sam listens while a talk is on. macOS asks you once. | informative notice "Where your voice goes" | Allow microphone (Waiting for macOS… while asking) |
+| Microphone denied | Mic blocked | MICROPHONE · I can't hear you · macOS is blocking the microphone for English Skills. | warning, the System Settings row with Open | Try again |
+| Gemini key | Setup needed | GEMINI KEY · Paste your API key · It is kept in your Mac's Keychain and never shown again. | KeyForm | Save key |
+| Key rejected | Setup needed | GEMINI KEY · That key did not work · Google rejected it. Copy all of it and paste it again. | KeyForm, the field marked | Save key |
+| Checking the key | Starting | GEMINI KEY · Checking your key · Asking Google whether it works. This takes a few seconds. | none | TalkButton disabled |
+
+- **KeyForm**: a masked field (mono, `--es-control-height` tall, strong border, negative border after a rejection) that takes the focus, and a line with a "Get a key" button. Enter saves; the field empties as you save and never shows the key back.
+
 ## Interaction
 
 - Space starts or stops from anywhere in the window, once per press; Esc always stops a live talk. When another button has focus, Space presses that button instead.

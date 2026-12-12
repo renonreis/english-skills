@@ -156,3 +156,44 @@ def test_health_reports_history(monkeypatch, history, expected):
     with TestClient(app, base_url="http://127.0.0.1:7999") as client:
         body = client.get("/health", headers={"authorization": "Bearer tok"}).json()
     assert body == {**readiness.READY, "history": expected}
+
+
+def test_forget_checks_again_at_once():
+    """A key saved from the window is checked on the next poll, not after the 5 s cache (spec 0008)."""
+    state, fakes = readiness.Readiness(), Fakes(keychain.KeyFound(KEY), (401, ""))
+    assert health(state, fakes, 0.0)["missing"] == ["gemini_key_invalid"]
+    fakes.google = (200, "{}")
+    assert health(state, fakes, 1.0)["missing"] == ["gemini_key_invalid"]  # cached
+    state.forget()
+    assert health(state, fakes, 1.0)["status"] == "ready"
+    assert fakes.google_calls == 2
+
+
+def test_a_check_running_when_the_key_changes_is_not_cached():
+    """The old key's verdict must not answer for the new one (spec 0008)."""
+    state, fakes = readiness.Readiness(), Fakes(keychain.KeyFound(KEY))
+
+    async def saved_mid_check(_model, _key):
+        state.forget()
+        return 401, ""
+
+    body = run(readiness.health(CONFIG, state, 0.0, read_key=fakes.read_key, call_google=saved_mid_check))
+    assert body == readiness.LOADING
+    assert state.result is None and state.key is None
+    assert health(state, fakes, 0.5)["status"] == "ready"
+
+
+def test_recheck_needs_the_token_and_forgets_the_cache(monkeypatch):
+    """POST /api/recheck drops the cached answer, behind the spawn token (spec 0008)."""
+    from fastapi.testclient import TestClient
+
+    from tutor_bot import server
+
+    forgotten = []
+    monkeypatch.setattr(readiness.Readiness, "forget", lambda self: forgotten.append(True))
+    app = server.create_app(Config(port=7999, token="tok"))
+    with TestClient(app, base_url="http://127.0.0.1:7999") as client:
+        assert client.post("/api/recheck").status_code == 401
+        assert not forgotten
+        r = client.post("/api/recheck", headers={"authorization": "Bearer tok"})
+    assert (r.status_code, r.json(), forgotten) == (200, {"status": "ok"}, [True])

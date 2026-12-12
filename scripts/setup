@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# One time setup for English Skills (spec 0004): the bot's Python env, your
-# Gemini API key in the macOS Keychain, and the app's config file with
-# absolute paths (an app opened from Finder does not see your terminal's PATH
-# or variables). Run it again any time; it asks for the key only when the
-# Keychain has none, or when you pass --key to replace it.
+# One time setup for English Skills (spec 0004): the bot's Python env and the
+# app's config file with absolute paths (an app opened from Finder does not see
+# your terminal's PATH or variables). Run it again any time. The app asks for
+# your Gemini API key itself the first time you open it (spec 0008); --key
+# stores or replaces it from the terminal instead.
 #
-#   scripts/setup          set up, asking for the key only if it is missing
-#   scripts/setup --key    set up and replace the stored key
+#   scripts/setup          set up
+#   scripts/setup --key    set up and store (or replace) the key
 #
 # The key is typed into the `security` tool's own hidden prompt: it never
 # passes through this script, your shell history, or any file.
@@ -36,13 +36,12 @@ echo "1/3 Python environment"
 PY="$ROOT/bot/.venv/bin/python"
 
 echo "2/3 Gemini API key (macOS Keychain)"
-if /usr/bin/security find-generic-password -s "$SERVICE" -a "$ACCOUNT" >/dev/null 2>&1; then
-  HAVE_KEY=1
-else
-  HAVE_KEY=0
-fi
-if [ "$HAVE_KEY" = 1 ] && [ "$ASK_KEY" = 0 ]; then
-  echo "   a key is already stored; run scripts/setup --key to replace it"
+if [ "$ASK_KEY" = 0 ]; then
+  if /usr/bin/security find-generic-password -s "$SERVICE" -a "$ACCOUNT" >/dev/null 2>&1; then
+    echo "   a key is already stored; run scripts/setup --key to replace it"
+  else
+    echo "   none stored yet: the app asks for it when you first open it"
+  fi
 else
   echo "   Paste your key from https://aistudio.google.com/apikey when asked (twice; nothing shows as you type)."
   # -w last with no value: security prompts for the password with hidden input.

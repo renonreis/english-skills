@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Builds the debug app and signs it so a rebuild keeps the microphone permission (spec 0008, AC-2).
+#
+# macOS remembers the permission against the app's "designated requirement". The linker's own
+# signature names the exact binary, so every rebuild would look like a new app and be asked again.
+# This signs ad hoc (no certificate needed) with a requirement that names only the bundle id.
+# The cost: another app on this Mac signed with that id would count as this one.
+#
+#   scripts/build-app
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+APP="$ROOT/app/src-tauri/target/debug/bundle/macos/English Skills.app"
+
+(cd "$ROOT/app" && pnpm tauri build --debug)
+
+ID="$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$APP/Contents/Info.plist")"
+/usr/bin/codesign --force --sign - --identifier "$ID" --requirements "=designated => identifier \"$ID\"" "$APP"
+/usr/bin/codesign --verify "$APP"
+
+echo "Built. Open it with: open \"$APP\""

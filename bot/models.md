@@ -11,7 +11,7 @@ The tutor runs on one cloud model (spec 0004): Google's Gemini Live hears you, a
 | Context compression | sliding window from 8,000 tokens | `GEMINI_CONTEXT_TRIGGER_TOKENS` (4,000 to 32,000) |
 | Turn detection | Gemini's server VAD, Google's defaults | nothing local decides turns |
 | API version | `v1beta` | the SDK default `v1` answers 404 on the Live socket |
-| API key | macOS Keychain, service `english-skills`, account `gemini_api_key` | `scripts/setup --key` |
+| API key | macOS Keychain, service `english-skills`, account `gemini_api_key` | the app's first run, or `scripts/setup --key` |
 
 ## Free tier
 

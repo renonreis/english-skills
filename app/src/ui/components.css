@@ -409,6 +409,42 @@
   line-height: var(--es-leading-label);
 }
 
+/* KeyForm (spec 0008): the masked key field and the row under it. */
+.es-key-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tq-space-5);
+}
+.es-field {
+  width: 100%;
+  height: var(--es-control-height);
+  padding: 0 var(--tq-space-3);
+  border: 1px solid var(--tq-color-border-strong);
+  border-radius: var(--tq-radius-control);
+  background: var(--tq-color-bg-surface);
+  color: var(--tq-color-fg-default);
+  font-family: var(--tq-font-family-mono);
+  font-size: var(--tq-font-size-sm);
+}
+.es-field::placeholder {
+  color: var(--tq-color-fg-muted);
+}
+.es-field-rejected {
+  border-color: var(--tq-color-status-negative-border);
+}
+.es-hint-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--tq-space-3);
+}
+.es-hint {
+  margin: 0;
+  color: var(--tq-color-fg-muted);
+  font-size: var(--tq-font-size-sm);
+  line-height: var(--es-leading-body);
+}
+
 /* VoiceWave */
 .es-wave {
   flex: none;
