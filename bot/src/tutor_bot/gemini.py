@@ -9,6 +9,7 @@ no longer carry; their decisions live in pure helpers tested by pytest.
 """
 
 import asyncio
+import secrets
 import time
 from collections.abc import Awaitable, Callable, Coroutine
 from dataclasses import dataclass
@@ -52,6 +53,7 @@ from pipecat.workers.runner import WorkerRunner
 from .config import Config
 from .history import FREE_TALK, History, SessionMeta, SessionRecorder, utc_iso
 from .persona import PERSONA_ID, PERSONA_V5
+from .review import Reviews, talk_message
 from .turns import TurnFeed
 
 # MINIMAL is set explicitly: Pipecat would otherwise force LOW. One constant to
@@ -402,8 +404,12 @@ async def run_session(
     api_key: str,
     on_quota: Callable[[], None],
     history: History | None = None,
+    reviews: Reviews | None = None,
 ) -> None:
-    """One talk on Gemini Live, behind the same WebRTC transport as before; saved when `history` is given."""
+    """One talk on Gemini Live, behind the same WebRTC transport as before.
+
+    It is saved when `history` is given, and reviewed when it ends when `reviews` is (spec 0011).
+    """
     transport = SmallWebRTCTransport(
         webrtc_connection=connection,
         params=TransportParams(audio_in_enabled=True, audio_out_enabled=True),
@@ -425,7 +431,9 @@ async def run_session(
 
     engine_watch = EngineErrorWatch(llm, notify, on_quota, cancel)
     recorder = SessionRecorder(history) if history is not None else None
-    observers: list[BaseObserver] = [GeminiTurnLog(), EchoWatch(notify), engine_watch, TurnFeed(notify)]
+    feed = TurnFeed(notify)
+    talk_id = secrets.token_hex(8)
+    observers: list[BaseObserver] = [GeminiTurnLog(), EchoWatch(notify), engine_watch, feed]
     worker = PipelineWorker(
         pipeline,
         params=PipelineParams(enable_metrics=True, enable_usage_metrics=True),
@@ -435,6 +443,9 @@ async def run_session(
     @worker.rtvi.event_handler("on_client_ready")
     async def on_client_ready(_rtvi):
         logger.info(f"Session started on {config.gemini_model} (voice {config.gemini_voice})")
+        if reviews is not None:
+            reviews.open(talk_id)
+            await notify(talk_message(talk_id))
         if recorder is not None:
             await recorder.start(session_meta(config, time.time()))
         context.add_message({"role": "user", "content": GREETING_REQUEST})
@@ -452,6 +463,8 @@ async def run_session(
     finally:
         if recorder is not None:
             await recorder.finish(engine_watch.code or "stopped")
+        if reviews is not None:  # after the recorder, so the saved turns the review links to are all there
+            reviews.finish(talk_id, api_key, feed.turns(), recorder.session_id if recorder is not None else None)
 
 
 def session_meta(config: Config, now: float) -> SessionMeta:

@@ -1,8 +1,9 @@
-"""The bot's HTTP surface on 127.0.0.1 (specs 0001 and 0004).
+"""The bot's HTTP surface on 127.0.0.1 (specs 0001, 0004, and 0011).
 
-GET /health, POST /api/offer, PATCH /api/offer. Every request needs the per
-launch bearer token, the loopback Host, and (when a browser sends one) an
-Origin from the Tauri window. Only one talk runs at a time.
+GET /health, POST /api/offer, PATCH /api/offer, and GET and POST
+/api/review/{talk}. Every request needs the per launch bearer token, the
+loopback Host, and (when a browser sends one) an Origin from the Tauri window.
+Only one talk runs at a time.
 """
 
 import asyncio
@@ -25,15 +26,20 @@ from .config import Config
 from .gemini import run_session
 from .history import History, HistoryFailure, history_health
 from .logs import KeyMask
+from .review import Reviews
 
 TAURI_ORIGINS = ["tauri://localhost", "http://tauri.localhost", "http://localhost:1420"]
 
 
 def create_app(
-    config: Config, key_mask: KeyMask | None = None, history: History | HistoryFailure | None = None
+    config: Config,
+    key_mask: KeyMask | None = None,
+    history: History | HistoryFailure | None = None,
+    reviews: Reviews | None = None,
 ) -> FastAPI:
-    """The FastAPI app: the guard, /health, and the WebRTC offer endpoints."""
+    """The FastAPI app: the guard, /health, the WebRTC offer endpoints, and the reviews."""
     recorder_history = history if isinstance(history, History) else None
+    talk_reviews = reviews if reviews is not None else Reviews(config.review_model, recorder_history)
     state = readiness.Readiness(remember_key=key_mask.remember if key_mask else lambda _key: None)
     # No ICE servers: host candidates on loopback are all a local session needs.
     webrtc = SmallWebRTCRequestHandler(ice_servers=[], connection_mode=ConnectionMode.SINGLE)
@@ -44,6 +50,7 @@ def create_app(
     async def lifespan(_app: FastAPI):
         yield
         await webrtc.close()
+        await talk_reviews.close()
 
     app = FastAPI(lifespan=lifespan)
 
@@ -84,7 +91,9 @@ def create_app(
             raise HTTPException(status_code=409, detail="a session is already live")
 
         async def start(connection):
-            task = asyncio.create_task(run_session(connection, config, key, state.hold_quota, recorder_history))
+            task = asyncio.create_task(
+                run_session(connection, config, key, state.hold_quota, recorder_history, talk_reviews)
+            )
             sessions.add(task)
             task.add_done_callback(sessions.discard)
 
@@ -99,5 +108,19 @@ def create_app(
         )
         await webrtc.handle_patch_request(patch)
         return {"status": "ok"}
+
+    @app.get("/api/review/{talk_id}")
+    async def review(talk_id: str):
+        body = talk_reviews.get(talk_id)
+        if body is None:
+            raise HTTPException(status_code=404, detail="unknown talk")
+        return body
+
+    @app.post("/api/review/{talk_id}")
+    async def retry_review(talk_id: str):
+        body = talk_reviews.retry(talk_id)
+        if body is None:
+            raise HTTPException(status_code=404, detail="unknown talk")
+        return body
 
     return app
