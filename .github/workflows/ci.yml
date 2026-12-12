@@ -53,3 +53,5 @@ jobs:
         run: pnpm --dir app build
       - name: Clippy
         run: cargo clippy --manifest-path app/src-tauri/Cargo.toml --all-targets -- -D warnings
+      - name: Shell tests
+        run: cargo test --manifest-path app/src-tauri/Cargo.toml

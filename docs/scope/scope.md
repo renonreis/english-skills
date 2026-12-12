@@ -30,7 +30,7 @@ Spec 0001 records the local stack this replaces.
 | 4 | Design system & UI foundation | Foundation | in-progress |
 | 5 | Live tutor conversation | Release 1 | done |
 | 6 | Live transcript | Release 2 | in-progress |
-| 11 | Onboarding | Release 3 | planned |
+| 11 | Onboarding | Release 3 | in-progress |
 | 12 | Voice and accent picker | Release 3 | in-progress |
 | 7 | Practice scenarios | Release 4 | in-progress |
 | 8 | End of session feedback | Release 5 | planned |
@@ -143,7 +143,7 @@ Spec 0007 (2026-12-09): the bot builds the turns with one rule shared with the h
 
 ## Release 3: First run and your voice
 
-### 11. Onboarding · needs a decision · Beta
+### 11. Onboarding · in-progress · Beta
 A first run screen that gets the app ready to talk. It asks for the microphone and remembers your answer, so you are not asked again, and it helps you save your Gemini API key in the Keychain without the terminal (today that is `scripts/setup`). It runs at Beta because it handles a secret and an operating system permission. The spec decides whether the key step moves into the window, and whether a rebuilt debug app is asked for the microphone again.
 **Done when:**
 - On a first start the window explains why it needs the microphone and asks for it.
@@ -151,7 +151,14 @@ A first run screen that gets the app ready to talk. It asks for the microphone a
 - If you deny it, the window says plainly how to turn it on in System Settings.
 - With no key stored, the window takes your key, stores it in the Keychain, and never logs it or shows it back.
 - With the microphone and the key ready, Start works right away, and the window goes straight to the talk on later starts.
-- [ ] Design it (spec): `/architect onboarding`
+- [x] Design it (spec): `/architect onboarding`
+- [x] Build it: `/develop onboarding`
+  - [x] The key from the window: the Keychain command, the recheck, the key screens (AC-4 to AC-7, AC-9)
+  - [x] The microphone step: the permission read, explain and ask, blocked (AC-1, AC-3, AC-8)
+  - [x] A rebuild keeps the permission; setup stops asking for the key (AC-2, AC-10)
+- [ ] Verify it: `/check verify onboarding`
+- [ ] Test it: `/test onboarding`
+Spec [0008](../specs/0008-onboarding/index.md) · code in `app/src/`, `app/src-tauri/src/`, `bot/`, `scripts/build-app`
 
 ### 12. Voice and accent picker · in-progress
 List Gemini's preset voices and let you choose Sam's voice and accent, then remember the choice. `Kore` stays the default until you pick another. This takes over the Deferred item "Voice picker at onboarding" (spec 0005).

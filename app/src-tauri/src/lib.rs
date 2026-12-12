@@ -1,8 +1,11 @@
 mod bot;
+mod keychain;
+mod mic;
 
 use std::sync::{Arc, Mutex};
 
 use bot::{Bot, BotInfo, SharedBot};
+use mic::MicPermission;
 use tauri::{Manager, RunEvent, State};
 
 /// Where the window finds the bot: port, per launch token, log file, or a start error.
@@ -19,14 +22,38 @@ fn restart_bot(bot: State<'_, SharedBot>) -> BotInfo {
     bot.info.clone()
 }
 
-/// Open System Settings at Privacy & Security, Microphone (spec 0001, AC-4).
-#[tauri::command]
-fn open_mic_settings() -> Result<(), String> {
+/// Hand a fixed address to macOS to open.
+fn open(address: &str) -> Result<(), String> {
     std::process::Command::new("/usr/bin/open")
-        .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")
+        .arg(address)
         .spawn()
         .map(|_| ())
         .map_err(|e| e.to_string())
+}
+
+/// Open System Settings at Privacy & Security, Microphone (spec 0001, AC-4).
+#[tauri::command]
+fn open_mic_settings() -> Result<(), String> {
+    open("x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")
+}
+
+/// Open Google AI Studio's API key page in the browser (spec 0008).
+#[tauri::command]
+fn open_key_page() -> Result<(), String> {
+    open("https://aistudio.google.com/apikey")
+}
+
+/// What macOS has decided about the microphone, without asking (spec 0008).
+#[tauri::command]
+fn mic_permission() -> MicPermission {
+    mic::permission()
+}
+
+/// Store the Gemini API key in the Keychain (spec 0008). Async, so a locked
+/// Keychain asking for your password never freezes the window.
+#[tauri::command]
+async fn save_api_key(key: String) -> Result<(), String> {
+    keychain::store(keychain::SERVICE, &key)
 }
 
 /// Append a line from the window's console to ui.log, beside bot.log.
@@ -61,6 +88,9 @@ pub fn run() {
             bot_info,
             restart_bot,
             open_mic_settings,
+            open_key_page,
+            mic_permission,
+            save_api_key,
             ui_log
         ])
         .build(tauri::generate_context!())
