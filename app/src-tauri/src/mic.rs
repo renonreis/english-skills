@@ -8,6 +8,8 @@ use serde::Serialize;
 /// The microphone permission as the window shows it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
+// Off macOS only `Granted` is ever built (see `permission`).
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub enum MicPermission {
     /// macOS has not asked yet.
     Undetermined,
