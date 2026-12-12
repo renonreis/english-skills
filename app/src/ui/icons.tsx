@@ -19,3 +19,10 @@ export const HeadphonesIcon = () => (
     <rect x="10.5" y="9" width="3" height="4.5" rx="1" stroke="currentColor" strokeWidth="1.4" />
   </svg>
 );
+
+/** A down chevron (a dropdown that opens a list). */
+export const ChevronIcon = () => (
+  <svg {...common} aria-hidden="true">
+    <path d="M4 6l4 4 4-4" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);

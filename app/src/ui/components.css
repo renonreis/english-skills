@@ -409,6 +409,48 @@
   line-height: var(--es-leading-label);
 }
 
+/* ChoiceRow (spec 0010): a label and a native dropdown, one line high. */
+.es-choice {
+  display: flex;
+  align-items: center;
+  gap: var(--tq-space-3);
+}
+.es-choice-label {
+  flex: none;
+}
+.es-choice-field {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+}
+.es-choice-select {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: var(--es-choice-height);
+  margin: 0;
+  padding: 0 var(--tq-space-8) 0 var(--tq-space-3);
+  border: 1px solid var(--tq-color-border-default);
+  border-radius: var(--tq-radius-control);
+  background: var(--tq-color-bg-surface);
+  color: var(--tq-color-fg-default);
+  cursor: pointer;
+  font: inherit;
+}
+.es-choice-select:hover {
+  border-color: var(--tq-color-border-strong);
+}
+.es-choice-chevron {
+  position: absolute;
+  top: 50%;
+  right: var(--tq-space-3);
+  display: flex;
+  color: var(--tq-color-fg-muted);
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
 /* KeyForm (spec 0008): the masked key field and the row under it. */
 .es-key-form {
   display: flex;
