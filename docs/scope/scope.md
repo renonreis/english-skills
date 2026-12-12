@@ -33,7 +33,7 @@ Spec 0001 records the local stack this replaces.
 | 11 | Onboarding | Release 3 | in-progress |
 | 12 | Voice and accent picker | Release 3 | in-progress |
 | 7 | Practice scenarios | Release 4 | in-progress |
-| 8 | End of session feedback | Release 5 | planned |
+| 8 | End of session feedback | Release 5 | in-progress |
 | 9 | Session history | Release 6 | planned |
 
 ## Foundations
@@ -192,10 +192,16 @@ Spec 0010 (2026-12-12): the bot owns the five scenarios; you pick one in a dropd
 
 ## Release 5: Learn from each session
 
-### 8. End of session feedback · needs a decision
+### 8. End of session feedback · in-progress
 When you stop, the app produces a short review of the session: your mistakes with better versions, useful phrases, and new vocabulary.
 **Done when:** stopping a session shows a feedback review within a short wait; each item quotes what you said and a better version; a session too short to judge says so instead of inventing feedback.
-- [ ] Design it (spec): `/architect end of session feedback`
+- [x] Design it (spec): `/architect end of session feedback`
+- [x] Build it: `/develop end of session feedback`
+  - [x] The review rules: word count, request, quote check, failures (AC-2, AC-3, AC-4)
+  - [x] The bot writes, serves, and saves the review (AC-1, AC-5, AC-6, AC-7, AC-10, AC-12)
+  - [x] The window: Review and Transcript tabs, from the Paper "Review" row (AC-1, AC-8, AC-9, AC-11)
+- [ ] Verify it: `/check verify end of session feedback`
+Spec [0011](../specs/0011-end-of-session-feedback/index.md) · design in Paper (English Skills · App UI) · code in `bot/`, `app/src/`
 
 ## Release 6: Look back
 

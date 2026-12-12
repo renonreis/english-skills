@@ -1,7 +1,7 @@
 """Runtime configuration, read once from the environment (spec 0004).
 
-The app sets BOT_PORT, BOT_TOKEN, BOT_PARENT_PID, GEMINI_MODEL, and
-GEMINI_VOICE at spawn. Everything else has a default. The Gemini API key is
+The app sets BOT_PORT, BOT_TOKEN, BOT_PARENT_PID, GEMINI_MODEL, GEMINI_VOICE,
+and GEMINI_REVIEW_MODEL at spawn. Everything else has a default. The Gemini API key is
 never part of this: the bot reads it from the Keychain (`keychain.py`).
 HISTORY_PATH places the session history file (spec 0006).
 """
@@ -14,6 +14,8 @@ from pathlib import Path
 DEFAULT_PORT = 7860
 DEFAULT_GEMINI_MODEL = "gemini-4-live"
 DEFAULT_GEMINI_VOICE = "Kore"
+# The text model that writes each talk's review (spec 0011).
+DEFAULT_REVIEW_MODEL = "gemini-4-hydrogen"
 # Context compression starts once the talk passes this many tokens, so a long
 # talk stays inside the free tier's per minute token limit (spec 0004, AC-7).
 DEFAULT_CONTEXT_TRIGGER_TOKENS = 8000
@@ -40,21 +42,22 @@ class Config:
     parent_pid: int | None = None
     # None means history is off (HISTORY_PATH=off).
     history_path: Path | None = None
+    review_model: str = DEFAULT_REVIEW_MODEL
 
     def __repr__(self) -> str:
         # The spawn token is a secret too: never print it.
         return (
             f"Config(port={self.port}, gemini_model={self.gemini_model!r}, gemini_voice={self.gemini_voice!r}, "
             f"context_trigger_tokens={self.context_trigger_tokens}, parent_pid={self.parent_pid}, "
-            f"history_path={self.history_path})"
+            f"history_path={self.history_path}, review_model={self.review_model!r})"
         )
 
 
-def parse_model(raw: str | None) -> str:
-    """The Gemini model id; exits unless it starts with `gemini-`."""
-    model = (raw or DEFAULT_GEMINI_MODEL).strip()
+def parse_model(raw: str | None, var: str = "GEMINI_MODEL", default: str = DEFAULT_GEMINI_MODEL) -> str:
+    """A Gemini model id from `var`; exits unless it starts with `gemini-`."""
+    model = (raw or default).strip()
     if not model.startswith("gemini-"):
-        raise SystemExit(f"GEMINI_MODEL must start with gemini-, not {model!r}. Fix gemini_model in config.toml.")
+        raise SystemExit(f"{var} must start with gemini-, not {model!r}. Fix {var.lower()} in config.toml.")
     return model
 
 
@@ -135,4 +138,5 @@ def load() -> Config:
         context_trigger_tokens=parse_trigger_tokens(os.getenv("GEMINI_CONTEXT_TRIGGER_TOKENS")),
         parent_pid=parse_parent_pid(os.getenv("BOT_PARENT_PID")),
         history_path=parse_history_path(os.getenv("HISTORY_PATH")),
+        review_model=parse_model(os.getenv("GEMINI_REVIEW_MODEL"), "GEMINI_REVIEW_MODEL", DEFAULT_REVIEW_MODEL),
     )

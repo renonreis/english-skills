@@ -227,18 +227,25 @@ class TurnFeed(BaseObserver):
     """Sends each changed turn to the window as a `turn` message (spec 0007).
 
     Holds its own tracker on the same frames the history's recorder reads. A
-    failed send is logged without the text and the talk goes on.
+    failed send is logged without the text and the talk goes on. It keeps the
+    turns it sent, so the review reads what you saw (spec 0011).
     """
 
     def __init__(self, notify: Callable[[dict], Awaitable[None]]):
         super().__init__()
         self._notify = notify
         self._tracker = TurnTracker()
+        self._turns: dict[int, Turn] = {}
+
+    def turns(self) -> tuple[Turn, ...]:
+        """Every turn of the talk so far, in order, as last sent."""
+        return tuple(self._turns[seq] for seq in sorted(self._turns))
 
     async def on_push_frame(self, data: FramePushed):
         if not reads_push(data):
             return
         for turn in self._tracker.on_frame(data.frame, data.direction):
+            self._turns[turn.seq] = turn
             try:
                 await self._notify(turn_message(turn))
             except Exception as e:  # the text must not reach the log, so only the type and seq are named

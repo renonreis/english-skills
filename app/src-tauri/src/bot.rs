@@ -27,9 +27,10 @@ const KILL_GRACE: Duration = Duration::from_secs(3);
 struct SetupConfig {
     repo: PathBuf,
     python: PathBuf,
-    // Optional: the bot falls back to its defaults (gemini-4-live, Kore).
+    // Optional: the bot falls back to its defaults (gemini-4-live, Kore, gemini-4-hydrogen).
     gemini_model: Option<String>,
     gemini_voice: Option<String>,
+    gemini_review_model: Option<String>,
 }
 
 /// What the window needs to reach the bot, or why it cannot.
@@ -145,12 +146,13 @@ impl Bot {
             .stderr(err)
             // Its own process group, so quitting kills the bot and anything it started.
             .process_group(0);
-        // The model and voice from config.toml; an app opened from Finder
+        // The models and voice from config.toml; an app opened from Finder
         // inherits none of your terminal's variables (spec 0004, value sourcing).
         // The API key is never passed: the bot reads it from the Keychain.
         for (var, value) in [
             ("GEMINI_MODEL", setup.gemini_model),
             ("GEMINI_VOICE", setup.gemini_voice),
+            ("GEMINI_REVIEW_MODEL", setup.gemini_review_model),
         ] {
             if let Some(value) = value.filter(|v| !v.is_empty()) {
                 cmd.env(var, value);

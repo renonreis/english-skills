@@ -1,6 +1,7 @@
 // How the window finds and checks the bot (spec 0001, lifecycle and AC-1, AC-3).
 
 import { invoke } from "@tauri-apps/api/core";
+import { parseReview, type Review } from "./live";
 
 export interface BotInfo {
   port: number;
@@ -41,6 +42,19 @@ export async function checkHealth(info: BotInfo): Promise<Health> {
     return (await r.json()) as Health;
   } catch {
     return { status: "loading", missing: [], fix: null };
+  }
+}
+
+/** One talk's review, or null when the bot cannot answer now; `retry` asks again for a failed one (spec 0011). */
+export async function fetchReview(info: BotInfo, talk: string, retry = false): Promise<Review | null> {
+  try {
+    const r = await fetch(botUrl(info, `/api/review/${encodeURIComponent(talk)}`), {
+      method: retry ? "POST" : "GET",
+      headers: authHeaders(info),
+    });
+    return r.ok ? parseReview(await r.json()) : null;
+  } catch {
+    return null;
   }
 }
 
