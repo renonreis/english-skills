@@ -152,13 +152,13 @@ A first run screen that gets the app ready to talk. It asks for the microphone a
 - With no key stored, the window takes your key, stores it in the Keychain, and never logs it or shows it back.
 - With the microphone and the key ready, Start works right away, and the window goes straight to the talk on later starts.
 - [x] Design it (spec): `/architect onboarding`
-- [ ] Build it: `/develop onboarding`
-  - [ ] The key from the window: the Keychain command, the recheck, the key screens (AC-4 to AC-7, AC-9)
-  - [ ] The microphone step: the permission read, explain and ask, blocked (AC-1, AC-3, AC-8)
-  - [ ] A rebuild keeps the permission; setup stops asking for the key (AC-2, AC-10)
+- [x] Build it: `/develop onboarding`
+  - [x] The key from the window: the Keychain command, the recheck, the key screens (AC-4 to AC-7, AC-9)
+  - [x] The microphone step: the permission read, explain and ask, blocked (AC-1, AC-3, AC-8)
+  - [x] A rebuild keeps the permission; setup stops asking for the key (AC-2, AC-10)
 - [ ] Verify it: `/check verify onboarding`
 - [ ] Test it: `/test onboarding`
-Spec [0008](../specs/0008-onboarding/index.md)
+Spec [0008](../specs/0008-onboarding/index.md) · code in `app/src/`, `app/src-tauri/src/`, `bot/`, `scripts/build-app`
 
 ### 12. Voice and accent picker · needs a decision
 List Gemini's preset voices and let you choose Sam's voice and accent, then remember the choice. `Kore` stays the default until you pick another. This takes over the Deferred item "Voice picker at onboarding" (spec 0005).

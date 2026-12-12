@@ -22,6 +22,13 @@ export const getBotInfo = () => invoke<BotInfo>("bot_info");
 export const restartBot = () => invoke<BotInfo>("restart_bot");
 export const openMicSettings = () => invoke<void>("open_mic_settings");
 
+/** What macOS has decided about the microphone; reading it never asks (spec 0008). */
+export type MicPermission = "undetermined" | "granted" | "denied";
+export const getMicPermission = () => invoke<MicPermission>("mic_permission");
+/** Store the Gemini API key in the Keychain; rejects with a line safe to show (spec 0008). */
+export const saveApiKey = (key: string) => invoke<void>("save_api_key", { key });
+export const openKeyPage = () => invoke<void>("open_key_page");
+
 export const botUrl = (info: BotInfo, path: string) => `http://127.0.0.1:${info.port}${path}`;
 
 export const authHeaders = (info: BotInfo) => new Headers({ Authorization: `Bearer ${info.token}` });
@@ -34,6 +41,15 @@ export async function checkHealth(info: BotInfo): Promise<Health> {
     return (await r.json()) as Health;
   } catch {
     return { status: "loading", missing: [], fix: null };
+  }
+}
+
+/** Tell the bot the key changed, so its next health answer is a fresh one (spec 0008). */
+export async function recheckHealth(info: BotInfo): Promise<void> {
+  try {
+    await fetch(botUrl(info, "/api/recheck"), { method: "POST", headers: authHeaders(info) });
+  } catch (e) {
+    console.warn("Recheck failed", e);
   }
 }
 

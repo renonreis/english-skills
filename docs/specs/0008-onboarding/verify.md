@@ -19,7 +19,7 @@ To get a fresh start: quit the app, then `tccutil reset Microphone com.renonreis
 - [ ] With the app closed, turn English Skills off under System Settings › Privacy & Security › Microphone, open → "I can't hear you" with Open and Try again; Open shows that pane → AC-3
 - [ ] Turn it on again with the app open → the window moves on by itself or after Try again; if macOS asks to quit and reopen, do it → AC-3
 - [ ] Reset the permission, open, press Allow microphone, choose Don't Allow → the blocked screen → AC-3
-- [ ] Delete the key while the app is on Ready, press Start → it must not end on a crash; quit and open → the key screen → AC-4
+- [ ] Delete the key while the app is on Ready, wait 10 s, press Start → Connecting for a few seconds, then the key screen → AC-4
 - [ ] Resize to 360 × 480 on the Microphone and key screens → nothing is clipped; the stage scrolls and the button stays → AC-1
 
 ## Commands

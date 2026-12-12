@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Counts how often the stored Gemini API key appears in the bot's logs
-# (spec 0004, AC-2). Prints only counts, never the key: 0 everywhere is a pass.
+# Counts how often the stored Gemini API key appears in the bot's and the
+# window's logs (spec 0004, AC-2; spec 0008, AC-6). Prints only counts, never
+# the key: 0 everywhere is a pass.
 set -euo pipefail
 
-LOGS=("$HOME"/Library/Logs/english-skills/bot.log*)
+LOGS=("$HOME"/Library/Logs/english-skills/bot.log* "$HOME"/Library/Logs/english-skills/ui.log*)
 KEY="$(/usr/bin/security find-generic-password -s english-skills -a gemini_api_key -w 2>/dev/null)" || {
-  echo "No key in the Keychain: run scripts/setup --key first." >&2
+  echo "No key in the Keychain: save one in the app (or scripts/setup --key) first." >&2
   exit 1
 }
 TOTAL=0

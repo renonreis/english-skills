@@ -70,6 +70,8 @@ See [rationale.md](rationale.md).
 | `/health` `missing` names `gemini_key` or `gemini_key_invalid` | Gemini key |
 | anything else | the window of specs 0003 and 0007 |
 
+A talk that is connecting or live is never interrupted by a step. A Start the bot refuses because the key was removed or rejected since Ready ends as Disconnected once the client stops retrying (a few seconds); the window then asks `/health` once and shows the key screen.
+
 **Screens** (Paper, "English Skills · App UI", the "Onboarding ·" row):
 
 | Screen | Pill | Label · title · line | Body | Button |

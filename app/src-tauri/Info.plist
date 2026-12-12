@@ -3,6 +3,6 @@
 <plist version="1.0">
 <dict>
   <key>NSMicrophoneUsageDescription</key>
-  <string>English Skills listens to your voice so the tutor can talk with you. Audio stays on this Mac.</string>
+  <string>English Skills listens to your voice so the tutor can talk with you. While a talk is on, your voice goes to Google's Gemini.</string>
 </dict>
 </plist>

@@ -1,5 +1,6 @@
 // The tutor window (spec 0001 lifecycle, spec 0003 look): start the bot, wait for ready, then talk over local
 // WebRTC. Every state uses the same frame: header, a scrolling stage, and pinned actions; a talk adds the transcript.
+// A first run goes through the microphone and the API key before it (spec 0008).
 
 import { LogLevel, logger, PipecatClient, RTVIEvent } from "@pipecat-ai/client-js";
 import { PipecatClientAudio, PipecatClientProvider } from "@pipecat-ai/client-react";
@@ -12,12 +13,17 @@ import {
   botUrl,
   checkHealth,
   getBotInfo,
+  getMicPermission,
   type Health,
+  type MicPermission,
+  openKeyPage,
   openMicSettings,
   POLL_MS,
   probeMicrophone,
   READY_TIMEOUT_MS,
+  recheckHealth,
   restartBot,
+  saveApiKey,
 } from "./botLink";
 import {
   applyTurn,
@@ -31,7 +37,18 @@ import {
   waveModeFor,
 } from "./live";
 import { LocalMicManager } from "./localMedia";
+import {
+  KEY_CHECK_BLOCK,
+  keyBlock,
+  keyRejected,
+  MIC_ASK_BLOCK,
+  MIC_DENIED_BLOCK,
+  needsKey,
+  onboardingStep,
+  type Step,
+} from "./onboarding";
 import { HeadphonesIcon, WarningIcon } from "./ui/icons";
+import { KeyForm } from "./ui/KeyForm";
 import { Notice } from "./ui/Notice";
 import { StatusPill, type Tone } from "./ui/StatusPill";
 import { TalkButton } from "./ui/TalkButton";
@@ -40,7 +57,7 @@ import { VoiceWave } from "./ui/VoiceWave";
 import "./App.css";
 
 type Phase =
-  | { kind: "starting" }
+  | { kind: "starting"; checkingKey?: boolean }
   | { kind: "missing"; health: Health }
   | { kind: "failed"; reason: string }
   | { kind: "ready" }
@@ -68,7 +85,7 @@ const needsReopen = (health: Health) => health.missing.some((m) => m === "gemini
 // Why Gemini ended a talk, by the bot's `engine_error` code (spec 0004, Window); shown on Disconnected.
 const ENGINE_ERROR_TEXT: Record<string, string> = {
   gemini_quota: "The talk ended: you reached a Gemini free tier limit. Wait a minute, then press Start.",
-  gemini_key_invalid: "The talk ended: Google rejected your API key. Run scripts/setup --key.",
+  gemini_key_invalid: "The talk ended: Google rejected your API key.",
   internet: "The talk ended: the connection to Gemini was lost. Check your internet, then press Start.",
   gemini_error: "The talk ended: Gemini closed the session. Press Start to try again.",
 };
@@ -92,10 +109,15 @@ const VOICE_BLOCK: Record<Voice, Block> = {
   speaking: { label: "Tutor", title: "Speaking", line: "Talk over it any time to cut in.", tutor: true },
 };
 
-function blockFor(phase: Phase, voice: Voice): Block {
+function blockFor(phase: Phase, voice: Voice, step: Step | null): Block {
+  if (step === "mic-ask") return MIC_ASK_BLOCK;
+  if (step === "mic-denied") return MIC_DENIED_BLOCK;
+  if (step === "key" && phase.kind === "missing") return keyBlock(keyRejected(phase.health));
+  if (step === "mic-wait" || phase.kind === "starting") {
+    if (phase.kind === "starting" && phase.checkingKey) return KEY_CHECK_BLOCK;
+    return { label: "Setup", title: "Getting ready", line: "Checking your Gemini key and connection." };
+  }
   switch (phase.kind) {
-    case "starting":
-      return { label: "Setup", title: "Getting ready", line: "Checking your Gemini key and connection." };
     case "connecting":
       return { label: "Free talk", title: "Connecting", line: "Opening the line to the tutor." };
     case "ready":
@@ -111,11 +133,7 @@ function blockFor(phase: Phase, voice: Voice): Block {
         line: missingLine(phase.health.missing[0] ?? ""),
       };
     case "mic-blocked":
-      return {
-        label: "Microphone",
-        title: "I can’t hear you",
-        line: "macOS is blocking the microphone for English Skills.",
-      };
+      return MIC_DENIED_BLOCK;
     case "failed":
       return { label: "Error", title: "The tutor stopped", line: `${phase.reason} Restart usually fixes it.` };
     case "disconnected":
@@ -129,7 +147,10 @@ function blockFor(phase: Phase, voice: Voice): Block {
   }
 }
 
-function pillFor(phase: Phase, clock: string): { tone: Tone; label: string } {
+function pillFor(phase: Phase, clock: string, step: Step | null): { tone: Tone; label: string } {
+  if (step === "mic-ask" || step === "key") return { tone: "warning", label: "Setup needed" };
+  if (step === "mic-denied") return { tone: "negative", label: "Mic blocked" };
+  if (step === "mic-wait") return { tone: "informative", label: "Starting" };
   switch (phase.kind) {
     case "starting":
       return { tone: "informative", label: "Starting" };
@@ -157,6 +178,27 @@ const ECHO_NOTICE = (
 
 const silent = () => 0;
 
+const KEY_FORM_ID = "es-key-form";
+
+/** The microphone screen's note: your voice leaves the Mac, said before macOS asks (spec 0008, AC-1). */
+const VOICE_NOTICE = (
+  <Notice
+    tone="informative"
+    title="Where your voice goes"
+    body="To Google’s Gemini, only during a talk. On the free tier Google may use what you say to improve its products."
+  />
+);
+
+const MIC_BLOCKED_NOTICE = (
+  <Notice
+    tone="warning"
+    title="Allow it in System Settings"
+    command="Privacy & Security › Microphone"
+    action={{ label: "Open", onPress: openMicSettings }}
+    body="Turn on English Skills, then press Try again. If this screen stays, quit and open the app again."
+  />
+);
+
 export default function App() {
   const [info, setInfo] = useState<BotInfo | null>(null);
   const [phase, setPhase] = useState<Phase>({ kind: "starting" });
@@ -169,6 +211,15 @@ export default function App() {
   const [liveSince, setLiveSince] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [client, setClient] = useState<PipecatClient | null>(null);
+  // What macOS says about the microphone; null until it is read (spec 0008).
+  const [micPermission, setMicPermission] = useState<MicPermission | null>(null);
+  const [asking, setAsking] = useState(false);
+  const [micFailed, setMicFailed] = useState(false);
+  const [keyTyped, setKeyTyped] = useState(false);
+  const [keyError, setKeyError] = useState<string | null>(null);
+  const [savingKey, setSavingKey] = useState(false);
+  // Bumped after a key is saved, so health answers asked for before it are dropped.
+  const [checkRound, setCheckRound] = useState(0);
   const startedAt = useRef(Date.now());
   // Bumped on every Start, Stop, Disconnected, and failure: events from an older talk change nothing (AC-11).
   const session = useRef(0);
@@ -176,6 +227,7 @@ export default function App() {
   const level = useRef<() => number>(silent);
   const talkButton = useRef<HTMLButtonElement>(null);
   const restartButton = useRef<HTMLButtonElement>(null);
+  const micButton = useRef<HTMLButtonElement>(null);
   // The Space keydown the window acted on; its keyup must not press the focused TalkButton a second time.
   const swallowSpaceUp = useRef(false);
 
@@ -217,19 +269,105 @@ export default function App() {
     };
   }, [boot, resetLive]);
 
+  // Read the permission until it is granted, so a change in System Settings moves the window on (AC-3).
+  useEffect(() => {
+    if (micPermission === "granted") return;
+    let stale = false;
+    const read = () =>
+      getMicPermission()
+        .catch((e): MicPermission => {
+          // Without an answer, fall back to asking at Start.
+          console.warn("Could not read the microphone permission", e);
+          return "granted";
+        })
+        .then((permission) => {
+          if (!stale) setMicPermission(permission);
+        });
+    read();
+    const timer = setInterval(read, POLL_MS);
+    return () => {
+      stale = true;
+      clearInterval(timer);
+    };
+  }, [micPermission]);
+
   const polling = phase.kind === "starting" || phase.kind === "missing";
+  // biome-ignore lint/correctness/useExhaustiveDependencies: checkRound restarts the poll after a key is saved.
   useEffect(() => {
     if (!info || !polling) return;
+    let stale = false;
     const timer = setInterval(async () => {
       const health = await checkHealth(info);
+      if (stale) return;
       if (health.status === "ready") setPhase({ kind: "ready" });
       else if (health.status === "missing") setPhase({ kind: "missing", health });
       else if (health.status === "failed") setPhase({ kind: "failed", reason: health.fix ?? "The bot failed." });
       else if (Date.now() - startedAt.current > READY_TIMEOUT_MS)
         setPhase({ kind: "failed", reason: "The bot did not get ready within 90 seconds." });
     }, POLL_MS);
-    return () => clearInterval(timer);
-  }, [info, polling]);
+    return () => {
+      stale = true;
+      clearInterval(timer);
+    };
+  }, [info, polling, checkRound]);
+
+  /** Ask the bot for a fresh answer and wait for it on the checking screen (spec 0008). */
+  const checkKeyAgain = useCallback(async (bot: BotInfo) => {
+    await recheckHealth(bot);
+    startedAt.current = Date.now();
+    setPhase({ kind: "starting", checkingKey: true });
+    setCheckRound((round) => round + 1);
+  }, []);
+
+  // A Start the bot refuses over the key (removed or rejected since Ready) ends here as Disconnected, once the
+  // client gives up retrying: show the key screen instead (spec 0008).
+  useEffect(() => {
+    if (!info || phase.kind !== "disconnected") return;
+    let stale = false;
+    checkHealth(info).then((health) => {
+      if (!stale && health.status === "missing" && needsKey(health)) setPhase({ kind: "missing", health });
+    });
+    return () => {
+      stale = true;
+    };
+  }, [info, phase.kind]);
+
+  // A talk Google ended over the key leads back to the key screen (spec 0008, AC-5).
+  useEffect(() => {
+    if (info && phase.kind === "disconnected" && engineError === "gemini_key_invalid") checkKeyAgain(info);
+  }, [info, phase.kind, engineError, checkKeyAgain]);
+
+  const saveKey = async (key: string) => {
+    if (!info) return;
+    setKeyError(null);
+    setSavingKey(true);
+    try {
+      await saveApiKey(key);
+      await checkKeyAgain(info);
+    } catch (e) {
+      setKeyError(String(e));
+    } finally {
+      setSavingKey(false);
+    }
+  };
+
+  // Allow microphone and Try again: getUserMedia is what makes macOS ask (spec 0008, AC-1).
+  const askMicrophone = async () => {
+    setAsking(true);
+    setMicFailed(false);
+    const probe = await probeMicrophone();
+    const permission = probe === "denied" ? await getMicPermission().catch(() => null) : "granted";
+    if (permission) setMicPermission(permission);
+    setMicFailed(probe === "denied" && permission === "undetermined");
+    setAsking(false);
+  };
+
+  const step = onboardingStep(micPermission, phase);
+
+  // Each microphone screen puts the focus on its button (AC-9).
+  useEffect(() => {
+    if ((step === "mic-ask" && !asking) || step === "mic-denied") micButton.current?.focus();
+  }, [step, asking]);
 
   // Tutor stopped's Restart button takes focus when it appears (AC-4).
   useEffect(() => {
@@ -253,7 +391,10 @@ export default function App() {
     const probe = await probeMicrophone();
     if (probe === "denied") {
       await manager.disconnect();
-      setPhase({ kind: "mic-blocked" });
+      // Turned off since the window read it: the denied screen recovers by itself once you allow it again.
+      const permission = await getMicPermission().catch(() => null);
+      if (permission === "denied") setMicPermission(permission);
+      else setPhase({ kind: "mic-blocked" });
       return;
     }
     console.info("Microphone settings", JSON.stringify(probe));
@@ -344,8 +485,10 @@ export default function App() {
   };
 
   // Space starts or stops from anywhere, once per press; Esc stops a live talk (AC-4).
-  const keyActions = useRef({ start, stop, phase: phase.kind });
-  keyActions.current = { start, stop, phase: phase.kind };
+  // Nothing starts a talk while a first run step is on screen (spec 0008, AC-9).
+  const keyPhase = step ? "onboarding" : phase.kind;
+  const keyActions = useRef({ start, stop, phase: keyPhase });
+  keyActions.current = { start, stop, phase: keyPhase };
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -382,16 +525,53 @@ export default function App() {
   }, []);
 
   const isLive = phase.kind === "live";
-  const block = blockFor(phase, voice);
-  const pill = pillFor(phase, liveSince === null ? "00:00" : formatSessionClock(now - liveSince));
-  const showWave = ["starting", "connecting", "ready", "disconnected", "live"].includes(phase.kind);
+  const block = blockFor(phase, voice, step);
+  const pill = pillFor(phase, liveSince === null ? "00:00" : formatSessionClock(now - liveSince), step);
+  const checkingKey = phase.kind === "starting" && phase.checkingKey === true;
+  const showWave =
+    (step === null || step === "mic-wait") &&
+    !checkingKey &&
+    ["starting", "connecting", "ready", "disconnected", "live"].includes(phase.kind);
   const waveDim = phase.kind === "starting" || phase.kind === "connecting" || phase.kind === "disconnected";
   // Compact while a talk is on screen: connecting, live, and after it while its turns stay for reading back (AC-6, AC-7).
   const afterTalk = phase.kind === "ready" || phase.kind === "disconnected";
-  const compact = phase.kind === "connecting" || isLive || (afterTalk && turns.length > 0);
+  const compact = phase.kind === "connecting" || isLive || (step === null && afterTalk && turns.length > 0);
 
   let stageNotice: ReactNode = null;
-  if (phase.kind === "missing") {
+  if (step === "mic-ask") {
+    stageNotice = (
+      <>
+        {VOICE_NOTICE}
+        {micFailed && (
+          <Notice
+            tone="warning"
+            icon={<WarningIcon />}
+            title="macOS did not open the microphone."
+            body="Check that one is connected, then try again."
+          />
+        )}
+      </>
+    );
+  } else if (step === "mic-denied" || phase.kind === "mic-blocked") {
+    stageNotice = MIC_BLOCKED_NOTICE;
+  } else if (step === "key" && phase.kind === "missing") {
+    stageNotice = (
+      <>
+        <KeyForm
+          id={KEY_FORM_ID}
+          rejected={keyRejected(phase.health)}
+          onTyped={setKeyTyped}
+          onSave={saveKey}
+          onGetKey={() => openKeyPage().catch((e) => setKeyError(String(e)))}
+        />
+        {keyError && (
+          <div role="alert">
+            <Notice tone="negative" icon={<WarningIcon />} title={keyError} />
+          </div>
+        )}
+      </>
+    );
+  } else if (step === null && phase.kind === "missing") {
     const reopen = needsReopen(phase.health);
     const help = reopen ? "Then quit and open the app again." : "This screen recovers by itself once it finishes.";
     const noFixTitle = !reopen
@@ -406,16 +586,6 @@ export default function App() {
     );
   } else if (phase.kind === "disconnected" && engineError) {
     stageNotice = <Notice tone="warning" icon={<WarningIcon />} title={engineErrorLine(engineError)} />;
-  } else if (phase.kind === "mic-blocked") {
-    stageNotice = (
-      <Notice
-        tone="warning"
-        title="Allow it in System Settings"
-        command="Privacy & Security › Microphone"
-        action={{ label: "Open", onPress: openMicSettings }}
-        body="Turn on English Skills, then press Try again."
-      />
-    );
   } else if (phase.kind === "failed") {
     stageNotice = (
       <Notice
@@ -457,7 +627,7 @@ export default function App() {
             {stageNotice}
           </div>
         )}
-        {phase.kind === "missing" && (
+        {step === null && phase.kind === "missing" && (
           <section className="es-bottom" aria-label="What is missing">
             <ul className="es-rows">
               {phase.health.missing.map((code) => (
@@ -474,9 +644,33 @@ export default function App() {
       </main>
 
       <footer className="es-actions">
-        {phase.kind === "mic-blocked" ? (
-          <button type="button" className="es-button es-primary es-talk" onClick={start}>
+        {step === "mic-ask" ? (
+          <button
+            ref={micButton}
+            type="button"
+            className="es-button es-primary es-talk"
+            disabled={asking}
+            onClick={askMicrophone}
+          >
+            {asking ? "Waiting for macOS…" : "Allow microphone"}
+          </button>
+        ) : step === "mic-denied" || phase.kind === "mic-blocked" ? (
+          <button
+            ref={micButton}
+            type="button"
+            className="es-button es-primary es-talk"
+            onClick={step === "mic-denied" ? askMicrophone : start}
+          >
             Try again
+          </button>
+        ) : step === "key" ? (
+          <button
+            type="submit"
+            form={KEY_FORM_ID}
+            className="es-button es-primary es-talk"
+            disabled={!keyTyped || savingKey}
+          >
+            Save key
           </button>
         ) : phase.kind === "failed" ? (
           <button ref={restartButton} type="button" className="es-button es-primary es-talk" onClick={restart}>
@@ -486,7 +680,7 @@ export default function App() {
           <TalkButton
             ref={talkButton}
             action={isLive ? "stop" : "start"}
-            disabled={!(isLive || phase.kind === "ready" || phase.kind === "disconnected")}
+            disabled={step !== null || !(isLive || phase.kind === "ready" || phase.kind === "disconnected")}
             label={phase.kind === "connecting" ? "Connecting…" : undefined}
             onPress={isLive ? stop : start}
           />

@@ -4,7 +4,8 @@ Each check reads the API key from the Keychain once and asks Google once
 whether the model exists for that key (a GET that costs no tokens). The
 result is cached for CHECK_TTL_SECS, pass or fail, so the window's 500 ms poll
 causes at most one `security` run and one call every 5 s; every state but a
-bad model or a broken Keychain recovers by itself on a later check.
+bad model or a broken Keychain recovers by itself on a later check. When the
+window stores a new key it asks for a fresh check (spec 0008).
 """
 
 import asyncio
@@ -69,11 +70,19 @@ class Readiness:
     key: str | None = field(default=None, repr=False)
     quota_until: float | None = None
     remember_key: Callable[[str], None] = field(default=lambda _key: None, repr=False)
+    # Counts the new keys, so a check that started before one is not cached.
+    generation: int = 0
     _lock: asyncio.Lock = field(default_factory=asyncio.Lock, repr=False)
 
     def hold_quota(self, now: float | None = None) -> None:
         """A talk ended on a free tier limit: report it for QUOTA_HOLD_SECS."""
         self.quota_until = (time.monotonic() if now is None else now) + QUOTA_HOLD_SECS
+
+    def forget(self) -> None:
+        """A new key was stored: the next /health checks again instead of answering from the cache."""
+        self.result = None
+        self.key = None
+        self.generation += 1
 
 
 async def model_check(model: str, key: str) -> tuple[int | None, str]:
@@ -129,7 +138,12 @@ async def health(config: Config, state: Readiness, now: float | None = None, **c
     if state._lock.locked():
         return state.result or LOADING
     async with state._lock:
+        generation = state.generation
         result = await check(config, state, now, **check_kwargs)
+        if generation != state.generation:
+            # The key changed while this check ran: its answer is about the old one.
+            state.key = None
+            return LOADING
         state.result, state.checked_at = result, now
     if quota_held(state.quota_until, now):
         return health_body(["gemini_quota"], None)

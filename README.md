@@ -8,7 +8,7 @@ A Python voice bot (Pipecat) sends your voice to Google's Gemini Live, which hea
 
 You need macOS on Apple Silicon, [uv](https://docs.astral.sh/uv/), Rust, pnpm, and a Gemini API key from [Google AI Studio](https://aistudio.google.com/apikey).
 
-1. Run the one time setup. It asks for your key once, in a hidden prompt, and stores it in your Keychain. Run `scripts/setup --key` to replace it.
+1. Run the one time setup.
 
    ```bash
    scripts/setup
@@ -17,11 +17,13 @@ You need macOS on Apple Silicon, [uv](https://docs.astral.sh/uv/), Rust, pnpm, a
 2. Build and open the app:
 
    ```bash
-   cd app && pnpm install && pnpm tauri build --debug
-   open "src-tauri/target/debug/bundle/macos/English Skills.app"
+   (cd app && pnpm install) && scripts/build-app
+   open "app/src-tauri/target/debug/bundle/macos/English Skills.app"
    ```
 
-3. Wait for "Ready", press Start talking, and say hello.
+   `scripts/build-app` signs the app so that a rebuild keeps the microphone permission.
+
+3. The first time, the window asks for the microphone, then for your API key, which it stores in your Keychain (`scripts/setup --key` replaces it from the terminal). Once it says "Ready", press Start talking and say hello.
 
 Logs live in `~/Library/Logs/english-skills/`; the key never appears in them (`scripts/check-key-not-logged` checks). The model, the voice, and how to change them are in [bot/models.md](bot/models.md).
 
