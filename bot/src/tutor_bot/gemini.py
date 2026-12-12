@@ -66,8 +66,16 @@ LOUD_RMS = 500.0
 ECHO_GRACE_SECS = 3.0
 # Between sending engine_error and cancelling the talk, so the message leaves the transport.
 ENGINE_ERROR_FLUSH_SECS = 0.5
-# A mic chunk normally leaves at once; past this the socket to Gemini has stopped draining.
-AUDIO_SEND_TIMEOUT_SECS = 3.0
+# A mic chunk normally leaves at once. A lossy upload can hold it for seconds and still get it through, so
+# only past this is the socket to Gemini taken for stuck.
+AUDIO_SEND_TIMEOUT_SECS = 10.0
+# What a new session is sent again after a stuck one: at most this much unanswered mic audio, in these pieces,
+# from a little before the first sound louder than QUIET_RMS to a little after the last.
+REPLAY_SECS = 60.0
+REPLAY_CHUNK_SECS = 0.5
+REPLAY_LEAD_SECS = 0.5
+REPLAY_TAIL_SECS = 1.0
+QUIET_RMS = 200.0
 GREETING_REQUEST = "Greet me in one short sentence and ask how my day is going."
 
 ENGINE_ERROR_CODES = ("gemini_quota", "gemini_key_invalid", "internet", "gemini_error")
@@ -81,6 +89,19 @@ def rms(pcm: bytes) -> float:
     """Root mean square of 16 bit mono samples."""
     samples = np.frombuffer(pcm, dtype=np.int16).astype(np.float32)
     return float(np.sqrt(np.mean(samples**2))) if samples.size else 0.0
+
+
+def speech_span(pcm: bytes, sample_rate: int) -> bytes:
+    """Mono 16 bit audio cut to just before its first sound and just after its last; empty when all quiet (pure).
+
+    Keeps a replay short: the quiet around your words would only be more to upload.
+    """
+    window = sample_rate // 10 * 2
+    loud = [start for start in range(0, len(pcm), window) if rms(pcm[start : start + window]) > QUIET_RMS]
+    if not loud:
+        return b""
+    begin = max(0, loud[0] - int(REPLAY_LEAD_SECS * sample_rate) * 2)
+    return pcm[begin : loud[-1] + window + int(REPLAY_TAIL_SECS * sample_rate) * 2]
 
 
 def activity_frame(message: LiveServerMessage) -> Frame | None:
@@ -114,14 +135,21 @@ class Gemini4LiveService(GeminiLiveLLMService):
     - A reconnect that carries a session resumption handle logs
       `Gemini session resumed`.
     - A mic chunk that cannot be sent in AUDIO_SEND_TIMEOUT_SECS drops the
-      socket, so Pipecat reconnects. Left alone, the send never returns: the
+      socket, so Pipecat reconnects. Left alone, the send may never return: the
       talk goes mute and the cancel queued behind it times out. That reconnect
-      opens a new session, which Pipecat seeds with the talk so far.
+      opens a new session, which Pipecat seeds with the talk so far, and which
+      is then sent the mic audio since Gemini last ended a turn of yours.
 
     Check all four on every Pipecat upgrade.
     """
 
     _send_stalled = False  # the reconnect under way was caused by a stalled send
+    _replay_pending = False  # the next session has not yet been sent the unanswered audio
+
+    def __init__(self, *args: Any, **kwargs: Any):
+        """Pipecat's service, plus the mic audio Gemini has not yet ended a turn on."""
+        super().__init__(*args, **kwargs)
+        self._unanswered = bytearray()
 
     @property
     def _is_gemini_3(self) -> bool:  # pyright: ignore[reportIncompatibleMethodOverride]
@@ -131,21 +159,45 @@ class Gemini4LiveService(GeminiLiveLLMService):
         frame = activity_frame(message)
         if frame is not None:
             await self.push_frame(frame)
+        if isinstance(frame, UserStoppedSpeakingFrame) and not self._replay_pending:
+            self._unanswered.clear()  # Gemini has your turn
         await super()._handle_server_message(message)
 
     async def _send_user_audio(self, frame):
+        self._unanswered.extend(frame.audio)
+        del self._unanswered[: -int(REPLAY_SECS * frame.sample_rate) * 2]
+        if not self._replay_pending:
+            await self._send_within_limit(frame)
+        elif self._ready_for_realtime_input:  # until then the chunk waits in the buffer
+            await self._replay(frame.sample_rate)
+
+    async def _replay(self, sample_rate: int) -> None:
+        """Send the new session what the stuck one may never have heard, in the order it was said."""
+        self._replay_pending = False
+        audio = speech_span(bytes(self._unanswered), sample_rate)
+        logger.info(f"Sending Gemini {len(audio) / 2 / sample_rate:.1f}s of unanswered audio again")
+        step = int(REPLAY_CHUNK_SECS * sample_rate) * 2
+        for start in range(0, len(audio), step):
+            chunk = InputAudioRawFrame(audio=audio[start : start + step], sample_rate=sample_rate, num_channels=1)
+            if not await self._send_within_limit(chunk):
+                return
+
+    async def _send_within_limit(self, frame: InputAudioRawFrame) -> bool:
+        """Send one chunk; False when the socket is stuck and has been dropped."""
         try:
             async with asyncio.timeout(AUDIO_SEND_TIMEOUT_SECS):
                 await super()._send_user_audio(frame)
         except TimeoutError:
             self._drop_stalled_socket()
+            return False
+        return True
 
     def _drop_stalled_socket(self) -> None:
         """Abort the socket to Gemini; the receive loop sees it lost and reconnects."""
         logger.warning(f"Gemini audio send stalled for {AUDIO_SEND_TIMEOUT_SECS:g}s, dropping the connection")
         # No more audio until the new session is ready: Pipecat treats a send on a dead socket as fatal.
         self._ready_for_realtime_input = False
-        self._send_stalled = True
+        self._send_stalled = self._replay_pending = True
         # A plain close would wait on the same stuck buffer. google-genai has no public handle on the socket.
         socket = getattr(self._session, "_ws", None)
         if socket is not None:
