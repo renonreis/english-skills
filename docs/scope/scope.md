@@ -32,7 +32,7 @@ Spec 0001 records the local stack this replaces.
 | 6 | Live transcript | Release 2 | in-progress |
 | 11 | Onboarding | Release 3 | planned |
 | 12 | Voice and accent picker | Release 3 | in-progress |
-| 7 | Practice scenarios | Release 4 | planned |
+| 7 | Practice scenarios | Release 4 | in-progress |
 | 8 | End of session feedback | Release 5 | planned |
 | 9 | Session history | Release 6 | planned |
 
@@ -169,10 +169,19 @@ Spec 0009 (2026-12-12): voices are listed by accent (American, British, Australi
 
 ## Release 4: Practice with a purpose
 
-### 7. Practice scenarios · needs a decision
+### 7. Practice scenarios · in-progress
 Before starting, pick a scenario (job interview, work meeting, small talk, ordering at a café, free talk) that sets the tutor's role and opening line.
 **Done when:** you pick a scenario before starting, the tutor opens in that role and stays in it, and free talk remains the default.
-- [ ] Design it (spec): `/architect practice scenarios`
+- [x] Design it (spec): `/architect practice scenarios`
+- [ ] Build it: `/develop practice scenarios`
+  - [ ] Scenarios in the bot: the list, each part's prompt and opening, the choice on the offer, saved with the talk (AC-3, AC-7, AC-9)
+  - [ ] The picker above Start, the header tag, and the state label (AC-1, AC-2, AC-8)
+  - [ ] The picker in Paper, the smallest window, keyboard, and `design.md` (AC-10)
+  - [ ] One verify talk per scenario (AC-4, AC-5, AC-6)
+- [ ] Verify it: `/check verify practice scenarios`
+Spec [0010](../specs/0010-practice-scenarios/index.md) · code in `bot/`, `app/src/`
+
+Spec 0010 (2026-12-12): the bot owns the five scenarios; you pick one in a dropdown above Start, Sam opens and stays in that part, and Free talk is selected every time the app opens.
 
 ## Release 5: Learn from each session
 
