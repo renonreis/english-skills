@@ -1,5 +1,6 @@
 // The tutor window (spec 0001 lifecycle, spec 0003 look): start the bot, wait for ready, then talk over local
-// WebRTC. Every state uses the same frame: header, a scrolling stage, and pinned actions; a talk adds the transcript.
+// WebRTC. Every state uses the same frame: header, a scrolling stage, and pinned actions; a talk adds the transcript,
+// and after it a Review tab beside the transcript (spec 0011).
 
 import { LogLevel, logger, PipecatClient, RTVIEvent } from "@pipecat-ai/client-js";
 import { PipecatClientAudio, PipecatClientProvider } from "@pipecat-ai/client-react";
@@ -33,10 +34,12 @@ import {
 import { LocalMicManager } from "./localMedia";
 import { HeadphonesIcon, WarningIcon } from "./ui/icons";
 import { Notice } from "./ui/Notice";
+import { ReviewPanel, reviewAnnouncement, type View, ViewTabs } from "./ui/Review";
 import { StatusPill, type Tone } from "./ui/StatusPill";
 import { TalkButton } from "./ui/TalkButton";
 import { Transcript } from "./ui/Transcript";
 import { VoiceWave } from "./ui/VoiceWave";
+import { useReview } from "./useReview";
 import "./App.css";
 
 type Phase =
@@ -163,6 +166,9 @@ export default function App() {
   const [voice, setVoice] = useState<Voice>("your-turn");
   // The turns the bot sent, drawn as they are (spec 0007). Cleared at Start and on a bot restart, never at Stop.
   const [turns, setTurns] = useState<Turn[]>([]);
+  // The last talk's id, which its review is asked with (spec 0011). Cleared like the turns.
+  const [talk, setTalk] = useState<string | null>(null);
+  const [view, setView] = useState<View>("review");
   const [echoSuspected, setEchoSuspected] = useState(false);
   // The last `engine_error` code of this talk; Disconnected shows its line until the next Start (AC-9).
   const [engineError, setEngineError] = useState<string | null>(null);
@@ -259,6 +265,8 @@ export default function App() {
     console.info("Microphone settings", JSON.stringify(probe));
     resetLive();
     setTurns([]);
+    setTalk(null);
+    setView("review");
     setEngineError(null);
     const current = session.current;
     const live =
@@ -300,8 +308,9 @@ export default function App() {
     );
     pc.on(
       RTVIEvent.ServerMessage,
-      live((data: { type?: string; code?: string }) => {
+      live((data: { type?: string; code?: string; id?: unknown }) => {
         if (data.type === "echo_suspected") setEchoSuspected(true);
+        else if (data.type === "talk" && typeof data.id === "string") setTalk(data.id);
         else if (data.type === "engine_error") setEngineError(data.code ?? "gemini_error");
         else if (data.type === "turn") {
           const turn = parseTurn(data);
@@ -337,6 +346,7 @@ export default function App() {
   const restart = async () => {
     resetLive();
     setTurns([]);
+    setTalk(null);
     await client?.disconnect().catch(() => {});
     setClient(null);
     mic.current = null;
@@ -384,11 +394,15 @@ export default function App() {
   const isLive = phase.kind === "live";
   const block = blockFor(phase, voice);
   const pill = pillFor(phase, liveSince === null ? "00:00" : formatSessionClock(now - liveSince));
-  const showWave = ["starting", "connecting", "ready", "disconnected", "live"].includes(phase.kind);
   const waveDim = phase.kind === "starting" || phase.kind === "connecting" || phase.kind === "disconnected";
-  // Compact while a talk is on screen: connecting, live, and after it while its turns stay for reading back (AC-6, AC-7).
+  // Compact while a talk is on screen: connecting, live, and after it while there is something to read back
+  // (spec 0007, AC-6, AC-7; spec 0011).
   const afterTalk = phase.kind === "ready" || phase.kind === "disconnected";
-  const compact = phase.kind === "connecting" || isLive || (afterTalk && turns.length > 0);
+  const finishedTalk = afterTalk ? talk : null;
+  const compact = phase.kind === "connecting" || isLive || (afterTalk && (turns.length > 0 || talk !== null));
+  const { review, retry } = useReview(info, finishedTalk);
+  // No wave once a talk has a review: it would be a flat line taking the review's room (spec 0011, AC-11).
+  const showWave = !finishedTalk && ["starting", "connecting", "ready", "disconnected", "live"].includes(phase.kind);
 
   let stageNotice: ReactNode = null;
   if (phase.kind === "missing") {
@@ -450,7 +464,13 @@ export default function App() {
           {!compact && stageNotice}
         </section>
 
-        {compact && <Transcript turns={turns} />}
+        {finishedTalk && <ViewTabs view={view} onChange={setView} />}
+        {compact &&
+          (finishedTalk && view === "review" ? (
+            <ReviewPanel review={review} onRetry={retry} />
+          ) : (
+            <Transcript turns={turns} />
+          ))}
         {compact && (echoSuspected || stageNotice) && (
           <div className="es-under">
             {echoSuspected && ECHO_NOTICE}
@@ -492,6 +512,11 @@ export default function App() {
           />
         )}
       </footer>
+
+      {/* Always mounted, so each change of the review is announced once (spec 0011, AC-11). */}
+      <p className="es-announce" role="status">
+        {finishedTalk ? reviewAnnouncement(review) : ""}
+      </p>
 
       {client && (
         <PipecatClientProvider client={client}>

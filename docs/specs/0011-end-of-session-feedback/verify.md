@@ -18,9 +18,9 @@ Build and open the debug app first: `cd app && pnpm tauri build --debug && open 
 - [ ] With VoiceOver on, press Stop → "Writing your review" and then the result are each announced once → AC-11
 
 ## Commands
-- [ ] `(cd bot && .venv/bin/pytest)` → all pass, including `tests/test_review.py` (too short with no request, the quote check, caps, failures and retry, the saved rows, the routes, no text in the log) → AC-2, AC-3, AC-4, AC-5, AC-6, AC-12
+- [ ] `(cd bot && .venv/bin/pytest)` → all pass, including `tests/test_review.py` (too short with no request, the quote check, caps, failures and retry, the saved rows, the routes, no text in the review's log lines) → AC-2, AC-3, AC-4, AC-5, AC-6, AC-12
 - [ ] `sqlite3 ~/Library/Application\ Support/english-skills/history.sqlite3 "SELECT f.session_id, f.status, f.model, i.kind, i.turn_id FROM feedback f LEFT JOIN feedback_item i USING (session_id) ORDER BY f.session_id DESC, i.seq LIMIT 12"` after a talk → one feedback per talk you spoke in, items with a `turn_id` → AC-6
-- [ ] `grep -n "Review" ~/Library/Logs/english-skills/bot.log` after a talk → lines with a status, counts, and seconds, no words of yours → AC-12
+- [ ] `grep -n "Review" ~/Library/Logs/english-skills/bot.log` after a talk → lines with a status, counts, and seconds, never words (the `Gemini turn:` lines of spec 0004 are separate) → AC-12
 - [ ] `scripts/check-key-not-logged` → 0 matches → AC-12
 
 ## Acceptance-criteria coverage

@@ -302,6 +302,113 @@
   opacity: 0.3;
 }
 
+/* The Review and Transcript tabs and the review (spec 0011), from the Paper "Review" artboards. */
+.es-tabs {
+  display: flex;
+  flex: none;
+  gap: var(--tq-space-5);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--tq-color-border-default);
+}
+.es-tab {
+  padding: 6px 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--tq-color-fg-muted);
+  cursor: pointer;
+  font-size: var(--tq-font-size-sm);
+  line-height: var(--es-leading-body);
+}
+.es-tab[aria-pressed="true"] {
+  border-bottom-color: var(--tq-color-fg-default);
+  color: var(--tq-color-fg-default);
+  font-weight: var(--tq-font-weight-semibold);
+}
+
+.es-review {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: var(--tq-space-5);
+  min-height: 160px;
+  padding: var(--tq-space-4) 0 var(--tq-space-2);
+  overflow-y: auto;
+}
+.es-review > * {
+  flex: none;
+}
+.es-review:focus-visible {
+  outline-offset: -2px;
+}
+.es-review p,
+.es-review h2,
+.es-review ul {
+  margin: 0;
+  padding: 0;
+}
+.es-review-group {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.es-review-group h2 {
+  font-weight: var(--tq-font-weight-regular);
+}
+.es-review-group ul {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  list-style: none;
+}
+.es-review-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tq-space-1);
+  overflow-wrap: anywhere;
+}
+.es-review-quote {
+  color: var(--tq-color-fg-muted);
+  font-size: var(--tq-font-size-sm);
+  line-height: var(--es-leading-body);
+}
+.es-review-better {
+  font-size: var(--tq-font-size-md);
+  font-weight: var(--tq-font-weight-medium);
+  line-height: var(--es-leading-bubble);
+}
+.es-review-note {
+  color: var(--tq-brand-color-neutral-400);
+  font-size: var(--tq-font-size-sm);
+  line-height: var(--es-leading-body);
+}
+.es-review-message {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--tq-space-1);
+}
+.es-review-dots {
+  display: flex;
+  gap: var(--tq-space-1);
+  padding-bottom: var(--tq-space-2);
+}
+.es-review-retry {
+  height: var(--es-small-button-height);
+  margin-top: var(--tq-space-2);
+  padding: 0 var(--tq-space-3);
+  border-radius: var(--tq-radius-control);
+  font-size: var(--tq-font-size-sm);
+}
+.es-review-footnote {
+  color: var(--tq-brand-color-neutral-400);
+  font-size: var(--tq-font-size-xs);
+  line-height: var(--es-leading-label);
+}
+
 /* VoiceWave */
 .es-wave {
   flex: none;

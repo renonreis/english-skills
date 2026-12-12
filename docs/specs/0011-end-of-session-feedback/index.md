@@ -25,11 +25,11 @@ It reads Gemini Live's transcript of your voice, which sometimes fixes your mist
 - **AC-5 (failures)**: When the review cannot be written (no internet, a free tier limit, a refused key, a model your key does not have, a slow answer, any other error), the Review tab says so in one plain line with a Try again button that asks again.
 - **AC-6 (saved)**: With history on, the talk's row in `feedback` holds the status (`ready`, `too_short`, or `failed`), the review model, and one `feedback_item` per item with the `turn_id` of the turn it quotes. The schema does not change. With `HISTORY_PATH=off` the review is still shown and nothing is written.
 - **AC-7 (it does not block)**: Start works while a review is being written, and pressing it clears the old review from the window.
-- **AC-8 (the transcript stays)**: After a talk the window has two tabs, Review (selected) and Transcript; Transcript shows the stack of spec 0007 as before.
+- **AC-8 (the transcript stays)**: After a talk the window has two tabs, Review (selected) and Transcript, and no wave; Transcript shows the stack of spec 0007 as before.
 - **AC-9 (the limit is said)**: A review with items, or with nothing found, ends with "From Gemini’s transcript of your voice, which can tidy up mistakes, so some may be missing."
 - **AC-10 (Gemini ends the talk)**: A talk Gemini ends (spec 0004's `engine_error`) is reviewed too, and its review shows on Disconnected.
 - **AC-11 (accessibility)**: The two tabs and Try again work by keyboard; the review scrolls with the arrow keys, Page Up, and Page Down; each change of its state is announced once; Space and Esc keep their meaning; at 360 × 480 nothing is clipped and the review area is at least 160 px tall.
-- **AC-12 (private)**: No words of yours, of Sam's, or of the review are written to the log. Gemini is the only outside service called, and the review request stores nothing on Google's side beyond what any Gemini call does. The review routes sit behind the same token, host, and origin guard as the rest.
+- **AC-12 (private)**: The review writes only its status, counts, and times to the log, never words (spec 0004's `Gemini turn:` line, which logs what was heard and said, is unchanged). Gemini is the only outside service called, through the stateless `generateContent`. The review routes sit behind the same token, host, and origin guard as the rest.
 
 ## Decision
 
@@ -48,6 +48,7 @@ It reads Gemini Live's transcript of your voice, which sometimes fixes your mist
 - Language → the notes are in simple English; why: the whole app keeps you in English. Runner up: notes in Portuguese.
 - How it reaches the window → `GET /api/review/{talk}`, polled every 500 ms; why: the live link closes at Stop, before the review exists. Runner up: keep the connection open until the review is written, which would delay Stop and break when Gemini ends the talk.
 - Where it shows → a Review tab, selected after a talk, beside the Transcript tab; why: the review is long and needs the room, and the transcript is one press away. This changes spec 0007's "the turns stay on screen after Stop": they stay, one tab away. Runner up: the review under the transcript in the same scroll.
+- The wave after a talk → hidden once the tabs show; why: it would be a flat idle line, and its 60 px keep the review and the Disconnected notice on screen at 360 × 480. Runner up: keep it and let the window scroll there.
 - Failures → a Try again button, no automatic retry; why: a quota limit needs you to wait, and silent retries spend free tier requests. Runner up: one automatic retry.
 - Request timeout 45 s, and the window gives up after 60 s of waiting; why: a wait past that is a failure to you. Runner up: wait without limit.
 - Talks kept in the bot's memory → the last 5; why: only the last one is ever shown, the rest is slack for a review still being written. Runner up: only the last.
@@ -116,7 +117,7 @@ The window sees `live` as `working`.
 - No item is shown or saved unless its quote is in one of your turns.
 - No review request is made for a talk under 30 words of yours.
 - The review never delays Stop, Start, or a new talk.
-- Turn text and review text never reach the log.
+- The review puts no turn text or review text in the log.
 - The review is written by the same process that writes the history; `save_feedback` replaces any earlier review of that talk.
 
 **Security model**: single user, one Mac. The routes need the spawn token, the loopback Host, and the Tauri origin, like `/health`. The request sends the talk's text to Google, which already heard the whole talk; on the free tier Google may use it to improve its products, as the Ready screen says. The key goes in a header, never in the URL or the log.
@@ -125,6 +126,8 @@ The window sees `live` as `working`.
 
 **Configuration required**:
 - `GEMINI_REVIEW_MODEL`: the review model. Default `gemini-4-hydrogen`; must start with `gemini-` or the bot exits at start. The app passes it from the optional `gemini_review_model` in `config.toml`.
+
+**Measured on 2026-12-12** (one talk of three turns spoken by macOS `say` into the real Live session on the free tier): the review was ready 5.1 s after hanging up, with five correct items, each linked to its turn. The transcript kept all five mistakes spoken. Synthetic speech is clearer than yours, so this says nothing about how often a real talk loses one.
 
 **Critical test scenarios**:
 - Happy path: a talk with mistakes, Stop, the Review tab fills with quoted items, verifies AC-1, AC-2.

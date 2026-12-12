@@ -154,6 +154,22 @@
   flex: none;
 }
 
+/* After a talk the tabs draw the line above the stack and the review (spec 0011). */
+.es-tabs + .es-transcript .es-stack {
+  border-top: 0;
+}
+
+/* Read by VoiceOver, not drawn. */
+.es-announce {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 /* Notices sit under the stack so they stay in view (spec 0007). */
 .es-under {
   display: flex;

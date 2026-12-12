@@ -171,10 +171,10 @@ Before starting, pick a scenario (job interview, work meeting, small talk, order
 When you stop, the app produces a short review of the session: your mistakes with better versions, useful phrases, and new vocabulary.
 **Done when:** stopping a session shows a feedback review within a short wait; each item quotes what you said and a better version; a session too short to judge says so instead of inventing feedback.
 - [x] Design it (spec): `/architect end of session feedback`
-- [ ] Build it: `/develop end of session feedback`
-  - [ ] The review rules: word count, request, quote check, failures (AC-2, AC-3, AC-4)
-  - [ ] The bot writes, serves, and saves the review (AC-1, AC-5, AC-6, AC-7, AC-10, AC-12)
-  - [ ] The window: Review and Transcript tabs, from the Paper "Review" row (AC-1, AC-8, AC-9, AC-11)
+- [x] Build it: `/develop end of session feedback`
+  - [x] The review rules: word count, request, quote check, failures (AC-2, AC-3, AC-4)
+  - [x] The bot writes, serves, and saves the review (AC-1, AC-5, AC-6, AC-7, AC-10, AC-12)
+  - [x] The window: Review and Transcript tabs, from the Paper "Review" row (AC-1, AC-8, AC-9, AC-11)
 - [ ] Verify it: `/check verify end of session feedback`
 Spec [0011](../specs/0011-end-of-session-feedback/index.md) · design in Paper (English Skills · App UI) · code in `bot/`, `app/src/`
 

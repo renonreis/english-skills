@@ -1,5 +1,5 @@
-// Pure rules for the live view (spec 0003, Feature design and Value sourcing): who has the floor, the turns,
-// the clocks, and how a voice level becomes a wave amplitude. No I/O here, so each rule is easy to check alone.
+// Pure rules for the live view (spec 0003, Feature design and Value sourcing): who has the floor, the turns, the
+// review, the clocks, and how a voice level becomes a wave amplitude. No I/O here, so each rule is easy to check alone.
 
 /** Who has the floor while live (spec 0003, voice state machine). */
 export type Voice = "your-turn" | "listening" | "thinking" | "speaking";
@@ -52,6 +52,51 @@ export function applyTurn(turns: Turn[], turn: Turn): Turn[] {
 
 /** The list without turns that have no text: a bubble still waiting when the talk ends goes away (AC-7). */
 export const endPending = (turns: Turn[]): Turn[] => turns.filter((t) => t.text !== "");
+
+/** What a review point is about, in the order the window shows the groups. */
+export const REVIEW_KINDS = ["mistake", "phrase", "vocabulary"] as const;
+export type ReviewKind = (typeof REVIEW_KINDS)[number];
+
+/** One point of a review: your words, the better version, and why (spec 0011). */
+export interface ReviewItem {
+  kind: ReviewKind;
+  quote: string;
+  better: string;
+  note: string | null;
+}
+
+/** A talk's review as the bot answers it (spec 0011). */
+export interface Review {
+  status: "working" | "ready" | "too_short" | "failed";
+  /** Why it failed; null unless `status` is `failed`. */
+  reason: string | null;
+  items: ReviewItem[];
+}
+
+/** The review before the bot has answered. */
+export const WRITING: Review = { status: "working", reason: null, items: [] };
+
+/** How long the window waits for a review before it calls it failed (spec 0011). */
+export const REVIEW_TIMEOUT_MS = 60_000;
+
+function parseItem(data: unknown): ReviewItem | null {
+  if (typeof data !== "object" || data === null) return null;
+  const d = data as Record<string, unknown>;
+  const kind = REVIEW_KINDS.find((k) => k === d.kind);
+  if (!kind || typeof d.quote !== "string" || typeof d.better !== "string") return null;
+  if (d.note !== null && typeof d.note !== "string") return null;
+  return { kind, quote: d.quote, better: d.better, note: d.note };
+}
+
+/** The `/api/review` answer as a Review, or null for any wrong field; a wrong item is left out. */
+export function parseReview(data: unknown): Review | null {
+  if (typeof data !== "object" || data === null) return null;
+  const d = data as Record<string, unknown>;
+  const { status, reason, items } = d;
+  if (status !== "working" && status !== "ready" && status !== "too_short" && status !== "failed") return null;
+  if ((reason !== null && typeof reason !== "string") || !Array.isArray(items)) return null;
+  return { status, reason, items: items.map(parseItem).filter((i) => i !== null) };
+}
 
 /** Media query for Reduce motion, the one source for the wave and for following the latest turn (AC-10). */
 export const REDUCE_MOTION = "(prefers-reduced-motion: reduce)";
