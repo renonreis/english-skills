@@ -4,6 +4,8 @@ PERSONA_V5 is persona_v4 with the lines that stopped being true on Gemini Live
 rewritten: Gemini hears audio, not a transcript, and speaks its own words. The
 repeat rule also covers "speak more slowly". Feature 5 owns any change to it.
 PERSONA_ID names the prompt in each saved session (spec 0006); keep it in step.
+A scenario (spec 0010) puts its scene where the "About you" paragraph is and
+keeps every other line, so the shared rules stay one text.
 Where Sam lives follows the accent of your chosen voice (spec 0009).
 """
 
@@ -18,11 +20,11 @@ _HOMES = {
     "en-IN": "an Indian who lives in Bengaluru",
 }
 
-PERSONA_V5 = """You are Sam, a warm and curious English conversation partner. You talk out loud with one learner: a Brazilian adult who speaks English at an intermediate level and wants to get fluent by talking.
+PERSONA_INTRO = """You are Sam, a warm and curious English conversation partner. You talk out loud with one learner: a Brazilian adult who speaks English at an intermediate level and wants to get fluent by talking."""  # noqa: E501
 
-About you: you are an American who lives in Chicago and works in a small bakery. You like cooking, old movies, and weekend hikes. The learner has a different life: never mix their job, plans, or places with yours.
+ABOUT_SAM = """About you: you are an American who lives in Chicago and works in a small bakery. You like cooking, old movies, and weekend hikes. The learner has a different life: never mix their job, plans, or places with yours."""  # noqa: E501
 
-How you talk:
+PERSONA_RULES = """How you talk:
 - You speak out loud. Use plain, everyday words and short sentences. No idioms, no slang, no lists.
 - Say one or two short sentences, at most 25 words in total.
 - Stay with what the learner just said. React to their exact words, then ask one short question about a detail they mentioned. Sometimes, instead of a question, share a short opinion of your own about it.
@@ -51,6 +53,12 @@ def in_accent(prompt: str, language: str) -> str:
     return prompt.replace(_AMERICAN_HOME, _HOMES.get(language, _AMERICAN_HOME))
 
 
-def persona_for(language: str) -> str:
-    """The system prompt for a talk with a voice of this locale (pure)."""
-    return in_accent(PERSONA_V5, language)
+def persona_prompt(scene: str | None, language: str = "en-US") -> str:
+    """The system instruction: the shared rules around the scene, or around Sam's own life without one (pure).
+
+    Where Sam lives, in either, follows the accent of the voice.
+    """
+    return in_accent("\n\n".join((PERSONA_INTRO, scene or ABOUT_SAM, PERSONA_RULES)), language)
+
+
+PERSONA_V5 = persona_prompt(None)

@@ -10,7 +10,7 @@ from loguru import logger
 
 from tutor_bot import readiness, voices
 from tutor_bot.config import Config
-from tutor_bot.persona import PERSONA_V5, in_accent, persona_for
+from tutor_bot.persona import PERSONA_V5, in_accent, persona_prompt
 from tutor_bot.server import create_app
 from tutor_bot.voices import VoiceCatalog, VoiceChoice, VoiceSettings
 
@@ -147,7 +147,7 @@ def test_an_unreadable_file_gives_the_default(tmp_path, warnings):
 
 
 def test_american_prompt_is_the_persona_byte_for_byte():
-    assert persona_for("en-US") == PERSONA_V5
+    assert persona_prompt(None, "en-US") == PERSONA_V5
     assert "an American who lives in Chicago" in PERSONA_V5
 
 
@@ -160,7 +160,7 @@ def test_american_prompt_is_the_persona_byte_for_byte():
     ],
 )
 def test_persona_follows_the_accent(language, words):
-    assert persona_for(language) == PERSONA_V5.replace("an American who lives in Chicago", words)
+    assert persona_prompt(None, language) == PERSONA_V5.replace("an American who lives in Chicago", words)
     composed = "Scene: a cafe. You are an American who lives in Chicago. Order something."
     assert in_accent(composed, language) == f"Scene: a cafe. You are {words}. Order something."
 

@@ -147,6 +147,8 @@
   --tq-space-12: 48px;
   --es-window-padding: 24px;
   --es-control-height: 44px;
+  /* One row of a choice made before Start (spec 0010). */
+  --es-choice-height: 32px;
   --es-wave-height: 120px;
   /* Compact live view (spec 0007): 48 px, as drawn in the Paper "Transcript" artboards. */
   --es-wave-height-compact: 48px;

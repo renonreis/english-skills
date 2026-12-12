@@ -3,11 +3,10 @@
  * styles/tokens.css.
  */
 
-/* The voice button: one quiet row above the actions. Two classes, so it beats .es-ghost, which loads later. */
+/* The voice button: the second choice before Start, under Scenario (App.css `.es-choices` spaces the rows). */
 .es-voice-row {
   display: flex;
   flex: none;
-  padding-bottom: var(--tq-space-2);
 }
 .es-voice-row > .es-voice-button {
   flex: 1 1 0;
@@ -21,16 +20,6 @@
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-/*
- * A short window: between talks the voice row takes some height, so the transcript or review may give up some of its
- * 160 px, and a three line notice still fits.
- */
-@media (max-height: 560px) {
-  .es-window:has(> .es-voice-row) :is(.es-transcript, .es-review) {
-    min-height: 120px;
-  }
 }
 
 /* The voice screen covers the talk view under the header. The view is only hidden, so it keeps its scroll. */

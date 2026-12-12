@@ -36,12 +36,13 @@ The window uses your **Triquetra DS** tokens (`--tq-*`) with their dark values, 
 | Label | JetBrains Mono 12/16 caps, +0.08em | `--es-text-label` |
 | Command | JetBrains Mono 14/20 | `--tq-font-size-sm` |
 
-**Space and size**: Triquetra's 4 px scale (`--tq-space-1` to `--tq-space-12`). Window padding 24 px (20 px on top), `--es-window-padding`. TalkButton 44 px tall, `--es-control-height`. Wave 120 px tall, `--es-wave-height`. Radius: controls 6 px, surfaces 8 px, pills full.
+**Space and size**: Triquetra's 4 px scale (`--tq-space-1` to `--tq-space-12`). Window padding 24 px (20 px on top), `--es-window-padding`. TalkButton 44 px tall, `--es-control-height`. Wave 120 px tall, `--es-wave-height`. A choice row 32 px tall, `--es-choice-height`. Radius: controls 6 px, surfaces 8 px, pills full.
 
 ## Components
 
 - **VoiceWave**: siriwave 2.4.0 in the classic iOS style (`ios`: five thin lines of one color), full content width. The engineer chose this style after spec 0003 had named `ios9`. Modes, one color each: idle (almost flat, gray), listening (white, follows your microphone level), thinking (blue, low and slow), speaking (light blue, follows the tutor's voice level). With Reduce motion on, it draws one still frame per state.
 - **TalkButton**: the one primary control, full width. "Start talking" with a Space chip, "Stop" with an Esc chip, a disabled look while the app cannot start. It holds focus whenever it is enabled.
+- **ChoiceRow** (spec 0010): one choice made before Start, on one line: a mono caps label on the left and a native dropdown filling the rest (`--es-choice-height`, surface fill, default border, strong on hover, a chevron). macOS draws the open list and gives it its keyboard and VoiceOver behavior. Not drawn in Paper yet.
 - **StatusPill**: top right. Starting (informative), Ready and Connecting (neutral), Live · mm:ss (positive), Setup needed and Disconnected (warning), Mic blocked and Stopped (negative).
 - **Notice**: a boxed message in a tone. Big form: title, a mono command row with Copy, a help line (setup, failure). Compact form: icon, title, one line (echo hint, echo result), or a title with a clock and a bar (echo test running).
 - **TranscriptBubble**: the tutor talks big (plain 20/28 text, left), you talk boxed (filled bubble, right, 16/22). Variants: muted, cut off (the reply dimmed, with a CUT OFF label; the live transcript uses it for a reply you cut off), pending (three dots while your words are transcribed), and a highlight span for later features.
@@ -53,19 +54,21 @@ The window uses your **Triquetra DS** tokens (`--tq-*`) with their dark values, 
 
 ## Screen pattern
 
-Every state uses the same frame, so nothing jumps. While a talk is on screen the layout is **compact**: the wave drops to 48 px (as drawn in the Paper "Transcript" artboards), the state block is one line (mono label, then the title at 20/28 bold, no sentence), and the stack takes the rest of the window, at least 160 px (164 px at 360 × 480 with the echo notice). The Paper artboards for it are the "Transcript ·" row (tutor speaking, your turn waiting, cut off reply, scrolled up with Latest, Ready after Stop, 360 × 480 with the echo notice); the older live artboards with the caption are renamed "OLD caption". The echo notice and the engine error line sit under the stack, outside the part that scrolls. The Ready sentence is hidden while turns are on screen.
+Every state uses the same frame, so nothing jumps. While a talk is on screen the layout is **compact**: the wave drops to 48 px (as drawn in the Paper "Transcript" artboards), the state block is one line (mono label, then the title at 20/28 bold, no sentence), and the stack takes the rest of the window, at least 160 px (164 px at 360 × 480 with the echo notice). A label and title too long for one line put the title under the label. The Paper artboards for it are the "Transcript ·" row (tutor speaking, your turn waiting, cut off reply, scrolled up with Latest, Ready after Stop, 360 × 480 with the echo notice); the older live artboards with the caption are renamed "OLD caption". The echo notice and the engine error line sit under the stack, outside the part that scrolls. The Ready sentence is hidden while turns are on screen.
 
- header (English Skills, a mono tag, the pill) · stage, centered (the wave, then the state block: mono label, title, one line, and any notice) · while a talk is on screen (connecting, live, and after it while its turns remain), the transcript stack under a thin line, then any notice · the actions row at the bottom, always in the same place.
+In Ready and Disconnected, and in no other state, a block of choices sits between the stage and the actions (spec 0010): one ChoiceRow per choice, 8 px between rows and above Start. Scenario is the first row, and the voice button (spec 0009) the second. While they show, the transcript stack and the review may shrink to 96 px, so the header, the choices, and Start stay on screen at 360 × 480.
+
+ header (English Skills, a mono tag, the pill) · stage, centered (the wave, then the state block: mono label, title, one line, and any notice) · while a talk is on screen (connecting, live, and after it while its turns remain), the transcript stack under a thin line, then any notice · the choices (Ready and Disconnected) · the actions row at the bottom, always in the same place.
 
 | State | Wave | Label · title | Notice | Actions |
 |---|---|---|---|---|
 | Starting | idle, dimmed | SETUP · Getting ready | none | TalkButton disabled |
-| Connecting | idle, dimmed | FREE TALK · Connecting | none | TalkButton disabled, "Connecting…" |
-| Ready | idle | FREE TALK · Ready when you are | none | Start talking |
+| Connecting | idle, dimmed | the scenario's name · Connecting | none | TalkButton disabled, "Connecting…" |
+| Ready | idle | the scenario's name · Ready when you are | none | Start talking |
 | Setup needed | none | SETUP · One thing is missing | warning, the fix command; the missing items listed below | TalkButton disabled |
 | Microphone blocked | none | MICROPHONE · I can't hear you | warning, where to allow it, with an Open button | Try again |
 | Tutor stopped | none | ERROR · The tutor stopped | negative, the log path | Restart the tutor |
-| Disconnected | idle, dimmed | FREE TALK · Connection dropped | none | Start talking |
+| Disconnected | idle, dimmed | the scenario's name · Connection dropped | none | Start talking |
 | Live · your turn | idle | YOU · Your turn | none | Stop, Echo test |
 | Live · listening | listening | YOU · Listening | none | Stop, Echo test |
 | Live · thinking | thinking | TUTOR · Thinking | none | Stop, Echo test |
@@ -92,7 +95,7 @@ Every state uses the same frame, so nothing jumps. While a talk is on screen the
 | Live · still listening | Take your time and finish your thought. |
 | Live · thinking | Working on a reply. |
 
-The header tag is separate from the state label: `offline` outside a talk, `free talk` during one (feature 7 puts the scenario there).
+The header tag is separate from the state label: it shows the selected scenario's short name in every state (`free talk`, `interview`, `meeting`, `small talk`, `café`), while the state label shows the full name (Free talk, Job interview, Work meeting, Small talk, Ordering at a café) in Connecting, Ready, and Disconnected (spec 0010). The bot sends both names; the window holds no list of its own.
 
 Feature 5 owns the tutor's behavior (spec 0005). A pause in the middle of your sentence keeps the window on **Listening** until the tutor answers: there is no separate state for it. After your turn ends the window shows **Thinking** until the tutor starts to speak. When you talk over the tutor it simply stops and the window goes back to listening: there is no interrupted screen (the Paper artboard stays only as a record).
 
@@ -111,7 +114,7 @@ Top to bottom: VOICE · **Sam's voice** · "Sam uses it from your next talk." ·
 
 A saved voice Google no longer offers ends the talk on Disconnected with "The talk ended: Google does not offer this voice any more. Choose another voice, then press Start."
 
-Below 560 px of height the title is 20/28, and on the talk view the transcript or review may shrink to 120 px so the voice row and a three line notice fit.
+Below 560 px of height the title is 20/28.
 
 ## First run
 
@@ -129,7 +132,7 @@ Before a talk can start, the window takes you through what is missing, microphon
 
 ## Interaction
 
-- Space starts or stops from anywhere in the window, once per press; Esc always stops a live talk. When another button has focus, Space presses that button instead.
+- Space starts or stops from anywhere in the window, once per press; Esc always stops a live talk. When another button has focus, Space presses that button instead, and on a focused dropdown it opens the list without starting a talk. Picking from a dropdown leaves the focus on it.
 - On the voice screen Space and Esc never start or stop a talk, and Esc closes it. Arrow keys move the mark, which saves nothing; Enter on a voice uses it. Leaving the screen puts the focus back on the voice button.
 - The TalkButton takes focus when it appears or becomes enabled; keyboard focus shows a 2 px focus ring 3 px outside the control.
 - Stopping, a dropped connection, or a failure resets the live view: wave at rest, clock stopped, notices cleared. The turns stay on screen after Stop or a dropped connection until the next Start (or a tutor restart) clears them; a bubble still waiting for words is removed.
@@ -140,4 +143,4 @@ Before a talk can start, the window takes you through what is missing, microphon
 ## Later
 
 - A light theme from Triquetra's light tokens (the names are already semantic).
-- Scenario names in the header tag (feature 7), and history (feature 9, which can reuse the Transcript for a saved session) reuse these components.
+- History (feature 9, which can reuse the Transcript for a saved session) reuses these components.

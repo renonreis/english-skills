@@ -51,9 +51,10 @@ from pipecat.turns.user_turn_strategies import ExternalUserTurnStrategies
 from pipecat.workers.runner import WorkerRunner
 
 from .config import Config
-from .history import FREE_TALK, History, SessionMeta, SessionRecorder, utc_iso
-from .persona import PERSONA_ID, persona_for
+from .history import History, SessionMeta, SessionRecorder, utc_iso
+from .persona import PERSONA_ID, persona_prompt
 from .review import Reviews, talk_message
+from .scenarios import FREE_TALK, Scenario
 from .turns import TurnFeed
 from .voices import VoiceChoice
 
@@ -76,7 +77,6 @@ REPLAY_CHUNK_SECS = 0.5
 REPLAY_LEAD_SECS = 0.5
 REPLAY_TAIL_SECS = 1.0
 QUIET_RMS = 200.0
-GREETING_REQUEST = "Greet me in one short sentence and ask how my day is going."
 
 ENGINE_ERROR_CODES = ("gemini_quota", "gemini_key_invalid", "internet", "gemini_voice", "gemini_error")
 _QUOTA_WORDS = ("resource_exhausted", "quota", "rate limit")
@@ -224,8 +224,10 @@ class Gemini4LiveService(GeminiLiveLLMService):
             logger.info("Gemini session resumed")
 
 
-def gemini_service(config: Config, api_key: str, *, voice: VoiceChoice) -> Gemini4LiveService:
-    """The Gemini Live service with the session settings spec 0004 fixes, speaking with the chosen voice."""
+def gemini_service(
+    config: Config, api_key: str, scenario: Scenario = FREE_TALK, *, voice: VoiceChoice
+) -> Gemini4LiveService:
+    """The Gemini Live service with the session settings spec 0004 fixes, the scene, and the chosen voice."""
     return Gemini4LiveService(
         api_key=api_key,
         settings=Gemini4LiveService.Settings(
@@ -237,7 +239,7 @@ def gemini_service(config: Config, api_key: str, *, voice: VoiceChoice) -> Gemin
                 enabled=True, trigger_tokens=config.context_trigger_tokens
             ),
         ),
-        system_instruction=persona_for(voice.language),
+        system_instruction=persona_prompt(scenario.scene, voice.language),
         # The SDK default v1 answers HTTP 404 on the Live socket.
         http_options=HttpOptions(api_version="v1beta"),
     )
@@ -499,18 +501,20 @@ async def run_session(
     on_quota: Callable[[], None],
     history: History | None = None,
     reviews: Reviews | None = None,
+    scenario: Scenario = FREE_TALK,
     *,
     voice: VoiceChoice,
 ) -> None:
     """One talk on Gemini Live, behind the same WebRTC transport as before.
 
+    Sam plays `scenario`'s part for the whole talk and opens it (spec 0010).
     It is saved when `history` is given, and reviewed when it ends when `reviews` is (spec 0011).
     """
     transport = SmallWebRTCTransport(
         webrtc_connection=connection,
         params=TransportParams(audio_in_enabled=True, audio_out_enabled=True),
     )
-    llm = gemini_service(config, api_key, voice=voice)
+    llm = gemini_service(config, api_key, scenario, voice=voice)
     context = LLMContext()
     user_agg, assistant_agg = LLMContextAggregatorPair(context, user_params=user_aggregator_params())
     pipeline = Pipeline([transport.input(), user_agg, llm, transport.output(), assistant_agg])
@@ -538,13 +542,15 @@ async def run_session(
 
     @worker.rtvi.event_handler("on_client_ready")
     async def on_client_ready(_rtvi):
-        logger.info(f"Session started on {config.gemini_model} (voice {voice.voice}, {voice.language})")
+        logger.info(
+            f"Session started on {config.gemini_model} (voice {voice.voice}, {voice.language}, scenario {scenario.id})"
+        )
         if reviews is not None:
             reviews.open(talk_id)
             await notify(talk_message(talk_id))
         if recorder is not None:
-            await recorder.start(session_meta(config, time.time(), voice=voice))
-        context.add_message({"role": "user", "content": GREETING_REQUEST})
+            await recorder.start(session_meta(config, time.time(), scenario, voice=voice))
+        context.add_message({"role": "user", "content": scenario.opening})
         await worker.queue_frames([LLMRunFrame()])
 
     @transport.event_handler("on_client_disconnected")
@@ -563,13 +569,12 @@ async def run_session(
             reviews.finish(talk_id, api_key, feed.turns(), recorder.session_id if recorder is not None else None)
 
 
-def session_meta(config: Config, now: float, *, voice: VoiceChoice) -> SessionMeta:
-    """What a saved session records about this talk (spec 0006); free talk until feature 7 (pure)."""
-    scenario_id, scenario_name = FREE_TALK
+def session_meta(config: Config, now: float, scenario: Scenario = FREE_TALK, *, voice: VoiceChoice) -> SessionMeta:
+    """What a saved session records about this talk (spec 0006), with its scenario (spec 0010) (pure)."""
     return SessionMeta(
         started_at=utc_iso(now),
-        scenario_id=scenario_id,
-        scenario_name=scenario_name,
+        scenario_id=scenario.id,
+        scenario_name=scenario.name,
         model=config.gemini_model,
         voice=voice.voice,
         prompt=PERSONA_ID,

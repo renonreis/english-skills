@@ -28,6 +28,7 @@ from .gemini import run_session
 from .history import History, HistoryFailure, history_health
 from .logs import KeyMask
 from .review import Reviews
+from .scenarios import scenario_choices, scenario_for, unknown_scenario_detail
 from .voices import VoiceCatalog, VoiceChoice, VoiceSettings, find_voice
 
 TAURI_ORIGINS = ["tauri://localhost", "http://tauri.localhost", "http://localhost:1420"]
@@ -89,7 +90,11 @@ def create_app(
 
     @app.get("/health")
     async def health():
-        return {**await readiness.health(config, state), "history": history_health(history)}
+        return {
+            **await readiness.health(config, state),
+            "history": history_health(history),
+            "scenarios": scenario_choices(),
+        }
 
     @app.post("/api/recheck")
     async def recheck():
@@ -106,12 +111,17 @@ def create_app(
         body = SmallWebRTCRequest.from_dict(await request.json())
         if not body.pc_id and any(not t.done() for t in sessions):
             raise HTTPException(status_code=409, detail="a session is already live")
+        scenario = scenario_for(body.request_data)
+        if scenario is None:
+            raise HTTPException(status_code=422, detail=unknown_scenario_detail())
 
         async def start(connection):
             # Read once per talk: rollovers and reconnects keep this voice.
             voice = voice_settings.current()
             task = asyncio.create_task(
-                run_session(connection, config, key, state.hold_quota, recorder_history, talk_reviews, voice=voice)
+                run_session(
+                    connection, config, key, state.hold_quota, recorder_history, talk_reviews, scenario, voice=voice
+                )
             )
             sessions.add(task)
             task.add_done_callback(sessions.discard)

@@ -30,9 +30,12 @@ import {
 import {
   applyTurn,
   endPending,
+  FREE_TALK,
   formatSessionClock,
   nextVoice,
+  parseScenarios,
   parseTurn,
+  type Scenario,
   type Turn,
   type Voice,
   type VoiceEvent,
@@ -49,6 +52,7 @@ import {
   onboardingStep,
   type Step,
 } from "./onboarding";
+import { ChoiceRow } from "./ui/ChoiceRow";
 import { HeadphonesIcon, WarningIcon } from "./ui/icons";
 import { KeyForm } from "./ui/KeyForm";
 import { Notice } from "./ui/Notice";
@@ -116,7 +120,7 @@ const VOICE_BLOCK: Record<Voice, Block> = {
   speaking: { label: "Tutor", title: "Speaking", line: "Talk over it any time to cut in.", tutor: true },
 };
 
-function blockFor(phase: Phase, voice: Voice, step: Step | null): Block {
+function blockFor(phase: Phase, voice: Voice, step: Step | null, scenario: string): Block {
   if (step === "mic-ask") return MIC_ASK_BLOCK;
   if (step === "mic-denied") return MIC_DENIED_BLOCK;
   if (step === "key" && phase.kind === "missing") return keyBlock(keyRejected(phase.health));
@@ -126,10 +130,10 @@ function blockFor(phase: Phase, voice: Voice, step: Step | null): Block {
   }
   switch (phase.kind) {
     case "connecting":
-      return { label: "Free talk", title: "Connecting", line: "Opening the line to the tutor." };
+      return { label: scenario, title: "Connecting", line: "Opening the line to the tutor." };
     case "ready":
       return {
-        label: "Free talk",
+        label: scenario,
         title: "Ready when you are",
         line: "Press Start and say hello. Free tier: Google may use what you say to improve its products.",
       };
@@ -145,7 +149,7 @@ function blockFor(phase: Phase, voice: Voice, step: Step | null): Block {
       return { label: "Error", title: "The tutor stopped", line: `${phase.reason} Restart usually fixes it.` };
     case "disconnected":
       return {
-        label: "Free talk",
+        label: scenario,
         title: "Connection dropped",
         line: "The tutor is still running. Press Start to talk again.",
       };
@@ -224,6 +228,9 @@ export default function App() {
   const [liveSince, setLiveSince] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [client, setClient] = useState<PipecatClient | null>(null);
+  // What the bot offers to practice, and your pick: kept while the app is open, never saved (spec 0010, AC-2).
+  const [scenarios, setScenarios] = useState<Scenario[]>([FREE_TALK]);
+  const [scenarioId, setScenarioId] = useState(FREE_TALK.id);
   // What macOS says about the microphone; null until it is read (spec 0008).
   const [micPermission, setMicPermission] = useState<MicPermission | null>(null);
   const [asking, setAsking] = useState(false);
@@ -315,8 +322,13 @@ export default function App() {
     const timer = setInterval(async () => {
       const health = await checkHealth(info);
       if (stale) return;
-      if (health.status === "ready") setPhase({ kind: "ready" });
-      else if (health.status === "missing") setPhase({ kind: "missing", health });
+      if (health.status === "ready") {
+        const list = parseScenarios(health.scenarios);
+        setScenarios(list);
+        // A restarted bot may no longer offer your pick.
+        setScenarioId((id) => (list.some((s) => s.id === id) ? id : FREE_TALK.id));
+        setPhase({ kind: "ready" });
+      } else if (health.status === "missing") setPhase({ kind: "missing", health });
       else if (health.status === "failed") setPhase({ kind: "failed", reason: health.fix ?? "The bot failed." });
       else if (Date.now() - startedAt.current > READY_TIMEOUT_MS)
         setPhase({ kind: "failed", reason: "The bot did not get ready within 90 seconds." });
@@ -502,7 +514,12 @@ export default function App() {
     setClient(pc);
     try {
       await pc.connect({
-        webrtcRequestParams: { endpoint: botUrl(info, "/api/offer"), headers: authHeaders(info) },
+        webrtcRequestParams: {
+          endpoint: botUrl(info, "/api/offer"),
+          headers: authHeaders(info),
+          // Each choice made before Start is one key of this (spec 0010).
+          requestData: { scenario: scenarioId },
+        },
       });
       if (session.current !== current) return;
       setLiveSince(Date.now());
@@ -554,8 +571,9 @@ export default function App() {
       }
       if (e.key !== " ") return;
       const focused = document.activeElement;
-      // Another button has focus: Space presses it the native way.
+      // Another button has focus: Space presses it the native way. A dropdown opens with it (spec 0010, AC-10).
       if (focused instanceof HTMLButtonElement && focused !== talkButton.current) return;
+      if (focused instanceof HTMLSelectElement) return;
       if (kind === "ready" || kind === "disconnected") begin();
       else if (kind === "live") end();
       else return;
@@ -577,7 +595,9 @@ export default function App() {
   }, []);
 
   const isLive = phase.kind === "live";
-  const block = blockFor(phase, voice, step);
+  // The picker is hidden while a talk is on, so a live talk's scenario is still this one (spec 0010, AC-8).
+  const scenario = scenarios.find((s) => s.id === scenarioId) ?? FREE_TALK;
+  const block = blockFor(phase, voice, step, scenario.name);
   const pill = pillFor(phase, liveSince === null ? "00:00" : formatSessionClock(now - liveSince), step);
   const checkingKey = phase.kind === "starting" && phase.checkingKey === true;
   const waveDim = phase.kind === "starting" || phase.kind === "connecting" || phase.kind === "disconnected";
@@ -660,7 +680,7 @@ export default function App() {
       <header className="es-header">
         <div className="es-brand">
           <span className="es-app-name">English Skills</span>
-          <span className="es-tag">free talk</span>
+          <span className="es-tag">{scenario.tag}</span>
         </div>
         <StatusPill tone={pill.tone} label={pill.label} />
       </header>
@@ -708,21 +728,24 @@ export default function App() {
       </main>
 
       {voicePhase && (
-        <div className="es-voice-row">
-          <button
-            ref={voiceButton}
-            type="button"
-            tabIndex={0}
-            className="es-button es-ghost es-voice-button"
-            onClick={() => setPicking(true)}
-          >
-            <span className="es-label">Voice</span>
-            {voiceChoice && (
-              <span className="es-voice-button-value">
-                {voiceChoice.name} · {accentLabel(voiceChoice.language)}
-              </span>
-            )}
-          </button>
+        <div className="es-choices">
+          <ChoiceRow label="Scenario" options={scenarios} value={scenario.id} onChange={setScenarioId} />
+          <div className="es-voice-row">
+            <button
+              ref={voiceButton}
+              type="button"
+              tabIndex={0}
+              className="es-button es-ghost es-voice-button"
+              onClick={() => setPicking(true)}
+            >
+              <span className="es-label">Voice</span>
+              {voiceChoice && (
+                <span className="es-voice-button-value">
+                  {voiceChoice.name} · {accentLabel(voiceChoice.language)}
+                </span>
+              )}
+            </button>
+          </div>
         </div>
       )}
 
