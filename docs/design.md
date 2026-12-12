@@ -48,6 +48,8 @@ The window uses your **Triquetra DS** tokens (`--tq-*`) with their dark values, 
 - **Transcript** (spec 0007): the stack of turns during and after a talk, in the order they started: your bubbles on the right, Sam's text on the left, growing as words arrive. It follows the latest turn while the view is within 24 px of the bottom; when you scroll up a Latest button appears below it. It is the only part that scrolls, takes Tab focus, and scrolls with the arrow keys, Page Up, and Page Down; it is never announced as it grows.
 - **ViewTabs and ReviewPanel** (spec 0011): after a talk, two text tabs, Review (picked) and Transcript, on the line above the stack; the picked one is white with a 2 px underline. The review is one scrolling region: groups under mono labels (Mistakes, Useful phrases, New words), each point as "You said “…”" (muted 14/20), the better version (16/22 medium), and a short note (14/20, neutral 400), then a 12/16 line saying it reads Gemini's transcript. Other states: three dots and "Writing your review…", "This talk was too short to review.", "Nothing to fix this time.", and "The review could not be written." with the reason and a Try again button. While the tabs show there is no wave. The Paper artboards are the "Review ·" row.
 - **Quiet buttons**: ghost (Echo test), neutral (Open Settings), inline (Copy, which turns into "Copied").
+- **Voice button** (spec 0009): a ghost button, full width and 32 px tall, on its own row above Start: the VOICE label on the left, the voice's name and accent word on the right ("Kore · American"), only the label when the bot cannot say. Shown in Ready and Disconnected, never while connecting, live, or on a setup screen.
+- **Segments and VoiceList** (spec 0009): a row of 32 px buttons where the pressed one is filled (accent: American, British, Australian, Indian; gender: All, Female, Male), and a radio list of voices. Each row has the name (16/22 medium), Google's accent word, gender, and pitch (mono label), and Google's description (muted 14/20). The marked row has a surface fill and a strong border. The list is the only part of the voice screen that scrolls.
 
 ## Screen pattern
 
@@ -94,6 +96,23 @@ The header tag is separate from the state label: `offline` outside a talk, `free
 
 Feature 5 owns the tutor's behavior (spec 0005). A pause in the middle of your sentence keeps the window on **Listening** until the tutor answers: there is no separate state for it. After your turn ends the window shows **Thinking** until the tutor starts to speak. When you talk over the tutor it simply stops and the window goes back to listening: there is no interrupted screen (the Paper artboard stays only as a record).
 
+## Voice screen
+
+Picking Sam's voice and accent ([spec 0009](specs/0009-voice-and-accent-picker/index.md)). It takes the window under the header; the talk view behind it is only hidden, so it keeps its scroll. It has no Paper artboard yet.
+
+Top to bottom: VOICE · **Sam's voice** · "Sam uses it from your next talk." · the accent segments · the gender segments · the list · Back and the primary button "Use this voice", disabled while the marked voice is the current one (or no voice is marked in the list shown). It opens on the current voice's accent with that voice marked, in view, and focused.
+
+| Case | What shows |
+|---|---|
+| Loading | three dots and "Loading voices…"; Back, and Use this voice disabled |
+| No list | one line saying why, for example "Gemini is not reachable. Check your internet connection."; Back and Try again |
+| Nothing under a filter | "No voices with this accent and gender." |
+| Save failed | "Could not save your choice. Try again." above the buttons |
+
+A saved voice Google no longer offers ends the talk on Disconnected with "The talk ended: Google does not offer this voice any more. Choose another voice, then press Start."
+
+Below 560 px of height the title is 20/28, and on the talk view the transcript or review may shrink to 120 px so the voice row and a three line notice fit.
+
 ## First run
 
 Before a talk can start, the window takes you through what is missing, microphone first ([spec 0008](specs/0008-onboarding/index.md)). The artboards are the "Onboarding ·" row in Paper. No wave is shown, and Space never starts a talk on these screens.
@@ -111,6 +130,7 @@ Before a talk can start, the window takes you through what is missing, microphon
 ## Interaction
 
 - Space starts or stops from anywhere in the window, once per press; Esc always stops a live talk. When another button has focus, Space presses that button instead.
+- On the voice screen Space and Esc never start or stop a talk, and Esc closes it. Arrow keys move the mark, which saves nothing; Enter on a voice uses it. Leaving the screen puts the focus back on the voice button.
 - The TalkButton takes focus when it appears or becomes enabled; keyboard focus shows a 2 px focus ring 3 px outside the control.
 - Stopping, a dropped connection, or a failure resets the live view: wave at rest, clock stopped, notices cleared. The turns stay on screen after Stop or a dropped connection until the next Start (or a tutor restart) clears them; a bubble still waiting for words is removed.
 - At the smallest window (360 × 480) the header and the actions stay in place; outside a talk the stage scrolls and long commands wrap, during one only the stack scrolls.

@@ -165,10 +165,10 @@ List Gemini's preset voices and let you choose Sam's voice and accent, then reme
 **Done when:** the window lists the preset voices, you pick one, the next talk uses it, and the choice is still there after a restart.
 - [x] Design it (spec): `/architect voice and accent picker`
 - [ ] Build it: `/develop voice and accent picker`
-  - [ ] The chosen voice and accent reach Gemini, with Sam's home to match (AC-2, AC-4, AC-5, AC-8, AC-9)
-  - [ ] The bot lists Google's voices and saves your pick (AC-1, AC-3, AC-7, AC-11)
+  - [x] The chosen voice and accent reach Gemini, with Sam's home to match (AC-2, AC-4, AC-5, AC-8, AC-9)
+  - [x] The bot lists Google's voices and saves your pick (AC-1, AC-3, AC-7, AC-11)
   - [ ] The design in Paper: the voice button and the voice screen (AC-1, AC-10)
-  - [ ] The window picker (AC-1, AC-2, AC-6, AC-7, AC-10)
+  - [x] The window picker (AC-1, AC-2, AC-6, AC-7, AC-10)
 - [ ] Verify it: `/check verify voice and accent picker`
 Spec [0009](../specs/0009-voice-and-accent-picker/index.md) · code in `bot/`, `app/src/`
 

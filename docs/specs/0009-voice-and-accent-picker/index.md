@@ -1,7 +1,7 @@
 # 0009. Choosing Sam's voice and accent
 
 **Date**: 2026-12-12
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 
