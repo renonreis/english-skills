@@ -20,11 +20,11 @@ To get a fresh start: quit the app, then `tccutil reset Microphone com.renonreis
 - [ ] Turn it on again with the app open → the window moves on by itself or after Try again; if macOS asks to quit and reopen, do it → AC-3
 - [ ] Reset the permission, open, press Allow microphone, choose Don't Allow → the blocked screen → AC-3
 - [ ] Delete the key while the app is on Ready, wait 10 s, press Start → Connecting for a few seconds, then the key screen → AC-4
-- [ ] Resize to 360 × 480 on the Microphone and key screens → nothing is clipped; the stage scrolls and the button stays → AC-1
+- [x] Resize to 360 × 480 on the Microphone and key screens → nothing is clipped; the stage scrolls and the button stays → AC-1 _(agent, 2026-12-12: window check, faked states; the content fit without scrolling)_
 
 ## Commands
 - [ ] `scripts/check-key-not-logged` after the steps above → 0 matches in every `bot.log*` and `ui.log*` → AC-6
-- [ ] `ps -Eww -p "$(pgrep -f 'python -m tutor_bot')" | grep -c AIza` → 0 → AC-6
+- [x] `ps -Eww -p "$(pgrep -f 'python -m tutor_bot')" | grep -c AIza` → 0 → AC-6 _(agent, 2026-12-12: test bot: 0)_
 - [x] `codesign -d -r- "app/src-tauri/target/debug/bundle/macos/English Skills.app"` → `designated => identifier "com.renonreis.englishskills"` → AC-2
 - [x] `cargo test --manifest-path app/src-tauri/Cargo.toml` → the command builder cases pass → AC-6, AC-7
 - [x] `cargo test --manifest-path app/src-tauri/Cargo.toml -- --ignored` → the round trip under the service `english-skills-test` passes and removes its item; your real item is untouched → AC-4
@@ -43,3 +43,5 @@ To get a fresh start: quit the app, then `tccutil reset Microphone com.renonreis
 ## Results, 2026-12-12
 
 Only the ticked commands have been run, and they passed. No manual step has been run in the app. The steps that delete the stored API key are not to be run on the user's Mac (their choice); the microphone steps do not touch the key.
+
+How the agent checked, on main at 81408b2: the test bot is the real bot with real Gemini on a throwaway history file; test talks use the synthetic `say` voice; the window check is the built window in an off screen WebKit view with the app shell and the microphone faked (setup screens from faked states). None of it is the installed app or a real voice. The agent stopped when the user asked to close the checks, so unticked steps have either failed, partly passed as noted, or not been run.

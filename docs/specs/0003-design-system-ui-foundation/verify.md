@@ -15,7 +15,7 @@ _Steps derived from spec 0003 acceptance criteria. `/check verify` runs these in
 - [ ] Start the bot with no Gemini key (`security delete-generic-password -s english-skills -a gemini_api_key`) → Setup needed lists one row and shows `scripts/setup --key`; Copy → the button reads "Copied" for about 2 s, and pasting in Terminal gives that exact command; click Copy twice quickly → one "Copied" that lasts about 2 s from the last click; in Tutor stopped, Copy puts the log path on the clipboard; if the clipboard write fails (Web Inspector: override `navigator.clipboard.writeText` to reject) → "Copy failed" for about 2 s and the command stays selectable → AC-8
 - [ ] Deny the microphone in a fresh bundle, press Start → Microphone blocked matches its artboard; the notice's Open button opens Privacy & Security → AC-1
 - [ ] Kill the bot process while Ready → Tutor stopped with the log path and Copy, matching its artboard; Restart the tutor has keyboard focus when it appears → AC-1, AC-4
-- [ ] Starting reads "Checking your Gemini key and connection." and Ready reads "Press Start and say hello. Free tier: Google may use what you say to improve its products."; the header tag reads `free talk`, never `offline` → AC-1
+- [x] Starting reads "Checking your Gemini key and connection." and Ready reads "Press Start and say hello. Free tier: Google may use what you say to improve its products."; the header tag reads `free talk`, never `offline` → AC-1 _(agent, 2026-12-12: window check)_
 - [ ] End a talk from Gemini's side (Wi-Fi off mid talk, per spec 0004) → Disconnected shows the warning reason line; the next Start clears it; no Echo test button appears in any state → AC-1, AC-9
 - [ ] With speakers loud and no headphones, talk over the tutor until `echo_suspected` arrives → the informative headphones notice shows; the next Start clears it → AC-9
 - [ ] Tab to Copy in Setup needed and press Space → it copies, and no talk starts → AC-4
@@ -30,3 +30,7 @@ _Steps derived from spec 0003 acceptance criteria. `/check verify` runs these in
 - [x] `grep -rn "ClientBotAudioLevel" app/src` → no hits (the tutor's level comes from `LocalMicManager.botLevel()`) → AC-5
 - [x] `grep '"siriwave"' app/package.json` → `"siriwave": "2.4.0"` (exact, no caret) → Configuration required
 - [x] `uvx pre-commit run --all-files` → passes (Biome and `tsc --noEmit` clean) → AC-2
+
+## Results, 2026-12-12
+
+How the agent checked, on main at 81408b2: the test bot is the real bot with real Gemini on a throwaway history file; test talks use the synthetic `say` voice; the window check is the built window in an off screen WebKit view with the app shell and the microphone faked (setup screens from faked states). None of it is the installed app or a real voice. The agent stopped when the user asked to close the checks, so unticked steps have either failed, partly passed as noted, or not been run.
