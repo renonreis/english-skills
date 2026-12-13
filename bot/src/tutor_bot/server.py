@@ -1,9 +1,9 @@
 """The bot's HTTP surface on 127.0.0.1 (specs 0001, 0004, and 0011).
 
-GET /health, POST /api/recheck, POST /api/offer, PATCH /api/offer, and GET and
-POST /api/review/{talk}. Every request needs the per launch bearer token, the
-loopback Host, and (when a browser sends one) an Origin from the Tauri window.
-Only one talk runs at a time.
+GET /health, POST /api/recheck, POST /api/offer, PATCH /api/offer, GET and
+POST /api/review/{talk}, GET /api/voices, and GET and PUT /api/voice. Every
+request needs the per launch bearer token, the loopback Host, and (when a
+browser sends one) an Origin from the Tauri window. Only one talk runs at a time.
 """
 
 import asyncio
@@ -20,6 +20,7 @@ from pipecat.transports.smallwebrtc.request_handler import (
     SmallWebRTCRequest,
     SmallWebRTCRequestHandler,
 )
+from pydantic import BaseModel
 
 from . import readiness
 from .config import Config
@@ -28,8 +29,15 @@ from .history import History, HistoryFailure, history_health
 from .logs import KeyMask
 from .review import Reviews
 from .scenarios import scenario_choices, scenario_for, unknown_scenario_detail
+from .voices import VoiceCatalog, VoiceChoice, VoiceSettings, find_voice
 
 TAURI_ORIGINS = ["tauri://localhost", "http://tauri.localhost", "http://localhost:1420"]
+
+
+class VoicePick(BaseModel):
+    """The body of PUT /api/voice: an id from the list, and nothing else the window decides."""
+
+    voice: str
 
 
 def create_app(
@@ -37,11 +45,14 @@ def create_app(
     key_mask: KeyMask | None = None,
     history: History | HistoryFailure | None = None,
     reviews: Reviews | None = None,
+    catalog: VoiceCatalog | None = None,
 ) -> FastAPI:
-    """The FastAPI app: the guard, /health, the WebRTC offer endpoints, and the reviews."""
+    """The FastAPI app: the guard, /health, the WebRTC offer endpoints, the reviews, and the voice pick."""
     recorder_history = history if isinstance(history, History) else None
     talk_reviews = reviews if reviews is not None else Reviews(config.review_model, recorder_history)
     state = readiness.Readiness(remember_key=key_mask.remember if key_mask else lambda _key: None)
+    voice_settings = VoiceSettings(config.voice_path, config.gemini_voice)
+    voice_catalog = catalog if catalog is not None else VoiceCatalog()
     # No ICE servers: host candidates on loopback are all a local session needs.
     webrtc = SmallWebRTCRequestHandler(ice_servers=[], connection_mode=ConnectionMode.SINGLE)
     sessions: set[asyncio.Task] = set()
@@ -73,7 +84,7 @@ def create_app(
     app.add_middleware(
         CORSMiddleware,
         allow_origins=TAURI_ORIGINS,
-        allow_methods=["GET", "POST", "PATCH"],
+        allow_methods=["GET", "POST", "PATCH", "PUT"],
         allow_headers=["authorization", "content-type"],
     )
 
@@ -105,8 +116,12 @@ def create_app(
             raise HTTPException(status_code=422, detail=unknown_scenario_detail())
 
         async def start(connection):
+            # Read once per talk: rollovers and reconnects keep this voice.
+            voice = voice_settings.current()
             task = asyncio.create_task(
-                run_session(connection, config, key, state.hold_quota, recorder_history, talk_reviews, scenario)
+                run_session(
+                    connection, config, key, state.hold_quota, recorder_history, talk_reviews, scenario, voice=voice
+                )
             )
             sessions.add(task)
             task.add_done_callback(sessions.discard)
@@ -136,5 +151,39 @@ def create_app(
         if body is None:
             raise HTTPException(status_code=404, detail="unknown talk")
         return body
+
+    async def voice_list():
+        """Google's voices, or the /health code saying why there is no list."""
+        if voice_catalog.voices is not None:
+            return voice_catalog.voices
+        status = await readiness.health(config, state)
+        key = state.key
+        if status["status"] != "ready" or key is None:
+            return status["missing"][0] if status["missing"] else "gemini_down"
+        return await voice_catalog.load(key)
+
+    @app.get("/api/voices")
+    async def voices():
+        found = await voice_list()
+        if isinstance(found, str):
+            return {"voices": [], "missing": found}
+        return {"voices": found, "missing": None}
+
+    @app.get("/api/voice")
+    async def current_voice():
+        return voice_settings.current()
+
+    @app.put("/api/voice")
+    async def pick_voice(pick: VoicePick):
+        found = await voice_list()
+        if isinstance(found, str):
+            raise HTTPException(status_code=503, detail={"missing": found})
+        voice = find_voice(found, pick.voice)
+        if voice is None:
+            raise HTTPException(status_code=404, detail="unknown voice")
+        choice = VoiceChoice(voice=voice.id, language=voice.language, name=voice.name)
+        if not voice_settings.save(choice):
+            raise HTTPException(status_code=500, detail="the voice could not be saved")
+        return choice
 
     return app

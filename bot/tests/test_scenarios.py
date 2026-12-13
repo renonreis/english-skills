@@ -14,6 +14,7 @@ from tutor_bot.scenarios import (
     scenario_for,
     unknown_scenario_detail,
 )
+from tutor_bot.voices import VoiceChoice
 
 PARTS = SCENARIOS[1:]
 ABOUT = "About you: you are an American who lives in Chicago and works in a small bakery."
@@ -79,9 +80,9 @@ def test_scenario_for_an_unknown_id_or_a_wrong_shape(request_data):
 
 @pytest.mark.parametrize("scenario", SCENARIOS, ids=lambda s: s.id)
 def test_a_talk_is_built_and_saved_with_its_scenario(scenario):
-    service = gemini.gemini_service(CONFIG, "k", scenario)
+    service = gemini.gemini_service(CONFIG, "k", scenario, voice=VoiceChoice("Kore", "en-US", "Kore"))
     assert service._settings.system_instruction == persona_prompt(scenario.scene)
-    meta = gemini.session_meta(CONFIG, 0.0, scenario)
+    meta = gemini.session_meta(CONFIG, 0.0, scenario, voice=VoiceChoice("Kore", "en-US", "Kore"))
     assert (meta.scenario_id, meta.scenario_name, meta.prompt) == (scenario.id, scenario.name, "persona_v5")
 
 
@@ -94,7 +95,7 @@ def bot(monkeypatch):
         state.key = "k"
         return {"status": "ready", "missing": [], "fix": None}
 
-    async def run_session(*args):
+    async def run_session(*args, **_kwargs):
         talks.append(args[-1].id)
 
     class Handler(server.SmallWebRTCRequestHandler):
@@ -136,3 +137,10 @@ def test_an_unknown_scenario_is_refused_and_no_talk_starts(bot):
     )
     client.get("/health")
     assert talks == []
+
+
+def test_small_talk_and_free_talk_live_where_the_voice_is_from():
+    for scene in (None, scenario_for({"scenario": "small_talk"}).scene):  # pyright: ignore[reportOptionalMemberAccess]
+        british = persona_prompt(scene, "en-GB")
+        assert "a British person who lives in London" in british
+        assert "an American who lives in Chicago" not in british

@@ -45,7 +45,7 @@ Stored in `docs/specs/`. Format: `docs/specs/NNNN-title.md`, or `docs/specs/NNNN
 - Docstrings: every public module, class, and function in `bot/` and `scripts/` says what it does and why; TS and Rust exports get a one line doc comment.
 - Layout: keep the scaffold. `bot/src/tutor_bot/` (voice pipeline), `app/src/` (React UI), `app/src-tauri/src/` (Rust shell), `scripts/` (setup, the app build, latency probes, the key log check), `docs/` (scope and specs). No new top level folder without a spec.
 - Tests: pytest covers the bot's pure logic in `bot/tests/`; anything that needs the real app or a voice is proven by `/check verify` against the spec's `verify.md`.
-- Network: the bot listens on `127.0.0.1` behind the spawn token. Google's Gemini is the only outside service (the Live session, the end of talk review in `review.py`, and the model check in `readiness.py`); never add a call to another one. The session history stays on this Mac, as text, with no audio.
+- Network: the bot listens on `127.0.0.1` behind the spawn token. Google's Gemini is the only outside service (the Live session, the end of talk review in `review.py`, the model check in `readiness.py`, and the voice list in `voices.py`); never add a call to another one. The session history stays on this Mac, as text, with no audio.
 - Secrets: the Gemini API key lives only in the Keychain. Never put it in an environment variable, a file, a process argument, or a log.
 
 ## Tooling

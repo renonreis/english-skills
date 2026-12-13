@@ -13,6 +13,7 @@ import {
   type BotInfo,
   botUrl,
   checkHealth,
+  fetchVoice,
   getBotInfo,
   getMicPermission,
   type Health,
@@ -59,8 +60,10 @@ import { ReviewPanel, reviewAnnouncement, type View, ViewTabs } from "./ui/Revie
 import { StatusPill, type Tone } from "./ui/StatusPill";
 import { TalkButton } from "./ui/TalkButton";
 import { Transcript } from "./ui/Transcript";
+import { VoicePicker } from "./ui/VoicePicker";
 import { VoiceWave } from "./ui/VoiceWave";
 import { useReview } from "./useReview";
+import { accentLabel, type VoiceChoice } from "./voices";
 import "./App.css";
 
 type Phase =
@@ -94,6 +97,7 @@ const ENGINE_ERROR_TEXT: Record<string, string> = {
   gemini_quota: "The talk ended: you reached a Gemini free tier limit. Wait a minute, then press Start.",
   gemini_key_invalid: "The talk ended: Google rejected your API key.",
   internet: "The talk ended: the connection to Gemini was lost. Check your internet, then press Start.",
+  gemini_voice: "The talk ended: Google does not offer this voice any more. Choose another voice, then press Start.",
   gemini_error: "The talk ended: Gemini closed the session. Press Start to try again.",
 };
 
@@ -216,6 +220,9 @@ export default function App() {
   const [talk, setTalk] = useState<string | null>(null);
   const [view, setView] = useState<View>("review");
   const [echoSuspected, setEchoSuspected] = useState(false);
+  // The voice the next talk uses, and whether the voice screen is open (spec 0009).
+  const [voiceChoice, setVoiceChoice] = useState<VoiceChoice | null>(null);
+  const [picking, setPicking] = useState(false);
   // The last `engine_error` code of this talk; Disconnected shows its line until the next Start (AC-9).
   const [engineError, setEngineError] = useState<string | null>(null);
   const [liveSince, setLiveSince] = useState<number | null>(null);
@@ -241,6 +248,9 @@ export default function App() {
   const talkButton = useRef<HTMLButtonElement>(null);
   const restartButton = useRef<HTMLButtonElement>(null);
   const micButton = useRef<HTMLButtonElement>(null);
+  const voiceButton = useRef<HTMLButtonElement>(null);
+  // Set when you leave the voice screen, so the focus goes back to its button.
+  const returnToVoiceButton = useRef(false);
   // The Space keydown the window acted on; its keyup must not press the focused TalkButton a second time.
   const swallowSpaceUp = useRef(false);
 
@@ -392,6 +402,36 @@ export default function App() {
     if (phase.kind === "failed") restartButton.current?.focus();
   }, [phase.kind]);
 
+  // The voice can be changed between talks only: in Ready and Disconnected (spec 0009, AC-6).
+  const voicePhase = step === null && (phase.kind === "ready" || phase.kind === "disconnected") ? phase.kind : null;
+  const showPicker = picking && voicePhase !== null && info !== null;
+  useEffect(() => {
+    if (!voicePhase) setPicking(false);
+  }, [voicePhase]);
+
+  // Read the choice for the button each time the window enters Ready or Disconnected.
+  useEffect(() => {
+    if (!info || !voicePhase) return;
+    let stale = false;
+    fetchVoice(info).then((choice) => {
+      if (!stale) setVoiceChoice(choice);
+    });
+    return () => {
+      stale = true;
+    };
+  }, [info, voicePhase]);
+
+  useEffect(() => {
+    if (showPicker || !returnToVoiceButton.current) return;
+    returnToVoiceButton.current = false;
+    voiceButton.current?.focus();
+  }, [showPicker]);
+
+  const closePicker = () => {
+    returnToVoiceButton.current = true;
+    setPicking(false);
+  };
+
   // One tick a second drives the session clock.
   const ticking = liveSince !== null;
   useEffect(() => {
@@ -513,14 +553,16 @@ export default function App() {
 
   // Space starts or stops from anywhere, once per press; Esc stops a live talk (AC-4).
   // Nothing starts a talk while a first run step is on screen (spec 0008, AC-9).
-  const keyPhase = step ? "onboarding" : phase.kind;
-  const keyActions = useRef({ start, stop, phase: keyPhase });
-  keyActions.current = { start, stop, phase: keyPhase };
+  // Nor while the voice screen is open: there Esc closes it (spec 0009, AC-10).
+  const keyPhase = showPicker ? "picking" : step ? "onboarding" : phase.kind;
+  const keyActions = useRef({ start, stop, closePicker, phase: keyPhase });
+  keyActions.current = { start, stop, closePicker, phase: keyPhase };
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
-      const { start: begin, stop: end, phase: kind } = keyActions.current;
+      const { start: begin, stop: end, closePicker: close, phase: kind } = keyActions.current;
       if (e.key === "Escape") {
+        if (kind === "picking") close();
         if (kind === "live") {
           e.preventDefault();
           end();
@@ -634,7 +676,7 @@ export default function App() {
   }
 
   return (
-    <div className="es-window">
+    <div className={`es-window${showPicker ? " es-window-picking" : ""}`}>
       <header className="es-header">
         <div className="es-brand">
           <span className="es-app-name">English Skills</span>
@@ -685,9 +727,25 @@ export default function App() {
         )}
       </main>
 
-      {step === null && afterTalk && (
+      {voicePhase && (
         <div className="es-choices">
           <ChoiceRow label="Scenario" options={scenarios} value={scenario.id} onChange={setScenarioId} />
+          <div className="es-voice-row">
+            <button
+              ref={voiceButton}
+              type="button"
+              tabIndex={0}
+              className="es-button es-ghost es-voice-button"
+              onClick={() => setPicking(true)}
+            >
+              <span className="es-label">Voice</span>
+              {voiceChoice && (
+                <span className="es-voice-button-value">
+                  {voiceChoice.name} · {accentLabel(voiceChoice.language)}
+                </span>
+              )}
+            </button>
+          </div>
         </div>
       )}
 
@@ -734,6 +792,17 @@ export default function App() {
           />
         )}
       </footer>
+
+      {showPicker && (
+        <VoicePicker
+          info={info}
+          onBack={closePicker}
+          onSaved={(choice) => {
+            setVoiceChoice(choice);
+            closePicker();
+          }}
+        />
+      )}
 
       {/* Always mounted, so each change of the review is announced once (spec 0011, AC-11). */}
       <p className="es-announce" role="status">

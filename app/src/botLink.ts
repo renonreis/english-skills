@@ -2,6 +2,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { parseReview, type Review } from "./live";
+import type { VoiceChoice, VoiceList } from "./voices";
 
 export interface BotInfo {
   port: number;
@@ -84,5 +85,37 @@ export async function probeMicrophone(): Promise<MediaTrackSettings | "denied"> 
   } catch (e) {
     console.warn("Microphone request failed", e);
     return "denied";
+  }
+}
+
+/** The voice the next talk uses, or null when the bot cannot say (spec 0009). */
+export async function fetchVoice(info: BotInfo): Promise<VoiceChoice | null> {
+  try {
+    const r = await fetch(botUrl(info, "/api/voice"), { headers: authHeaders(info) });
+    return r.ok ? ((await r.json()) as VoiceChoice) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Google's preset voices as the bot lists them, or why there are none (spec 0009). */
+export async function fetchVoices(info: BotInfo): Promise<VoiceList> {
+  try {
+    const r = await fetch(botUrl(info, "/api/voices"), { headers: authHeaders(info) });
+    return r.ok ? ((await r.json()) as VoiceList) : { voices: [], missing: null };
+  } catch {
+    return { voices: [], missing: null };
+  }
+}
+
+/** Keep a listed voice for the talks to come; the choice as saved, or null when it was not (spec 0009). */
+export async function saveVoice(info: BotInfo, voice: string): Promise<VoiceChoice | null> {
+  const headers = authHeaders(info);
+  headers.set("content-type", "application/json");
+  try {
+    const r = await fetch(botUrl(info, "/api/voice"), { method: "PUT", headers, body: JSON.stringify({ voice }) });
+    return r.ok ? ((await r.json()) as VoiceChoice) : null;
+  } catch {
+    return null;
   }
 }

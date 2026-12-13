@@ -6,9 +6,19 @@ repeat rule also covers "speak more slowly". Feature 5 owns any change to it.
 PERSONA_ID names the prompt in each saved session (spec 0006); keep it in step.
 A scenario (spec 0010) puts its scene where the "About you" paragraph is and
 keeps every other line, so the shared rules stay one text.
+Where Sam lives follows the accent of your chosen voice (spec 0009).
 """
 
 PERSONA_ID = "persona_v5"
+
+# Who Sam says they are, by the voice's locale. The American words are the ones the prompt is written with.
+_AMERICAN_HOME = "an American who lives in Chicago"
+_HOMES = {
+    "en-US": _AMERICAN_HOME,
+    "en-GB": "a British person who lives in London",
+    "en-AU": "an Australian who lives in Sydney",
+    "en-IN": "an Indian who lives in Bengaluru",
+}
 
 PERSONA_INTRO = """You are Sam, a warm and curious English conversation partner. You talk out loud with one learner: a Brazilian adult who speaks English at an intermediate level and wants to get fluent by talking."""  # noqa: E501
 
@@ -35,9 +45,20 @@ Hearing the learner:
 - If the learner asks you to repeat, to speak more slowly, or says they did not understand, say your last question again in fewer and simpler words, and add nothing new. Examples: "Sure. What job do you want?" and "Sure. Do you like your job?\""""  # noqa: E501
 
 
-def persona_prompt(scene: str | None) -> str:
-    """The system instruction: the shared rules around the scene, or around Sam's own life without one (pure)."""
-    return "\n\n".join((PERSONA_INTRO, scene or ABOUT_SAM, PERSONA_RULES))
+def in_accent(prompt: str, language: str) -> str:
+    """A prompt with Sam's American home replaced by the one that fits the voice's locale (pure).
+
+    It works on any prompt that uses the same words; `en-US` leaves it byte for byte as it was.
+    """
+    return prompt.replace(_AMERICAN_HOME, _HOMES.get(language, _AMERICAN_HOME))
+
+
+def persona_prompt(scene: str | None, language: str = "en-US") -> str:
+    """The system instruction: the shared rules around the scene, or around Sam's own life without one (pure).
+
+    Where Sam lives, in either, follows the accent of the voice.
+    """
+    return in_accent("\n\n".join((PERSONA_INTRO, scene or ABOUT_SAM, PERSONA_RULES)), language)
 
 
 PERSONA_V5 = persona_prompt(None)

@@ -1,0 +1,151 @@
+/*
+ * The voice button above Start and the voice screen (spec 0009). Every color, font, size, and radius is a token from
+ * styles/tokens.css.
+ */
+
+/* The voice button: the second choice before Start, under Scenario (App.css `.es-choices` spaces the rows). */
+.es-voice-row {
+  display: flex;
+  flex: none;
+}
+.es-voice-row > .es-voice-button {
+  flex: 1 1 0;
+  justify-content: space-between;
+  gap: var(--tq-space-3);
+  min-width: 0;
+  height: var(--es-small-button-height);
+  padding: 0 var(--tq-space-3);
+}
+.es-voice-button-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The voice screen covers the talk view under the header. The view is only hidden, so it keeps its scroll. */
+.es-window {
+  position: relative;
+}
+.es-window-picking > :not(.es-header, .es-picker, .es-announce) {
+  visibility: hidden;
+}
+.es-picker {
+  position: absolute;
+  inset: calc(var(--tq-space-5) + var(--es-header-height)) 0 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0 var(--es-window-padding) var(--es-window-padding);
+}
+.es-picker-body {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: var(--tq-space-3);
+  min-height: 0;
+  padding: var(--tq-space-3) 0;
+}
+.es-picker-body > * {
+  flex: none;
+}
+.es-picker-message {
+  margin: 0;
+}
+.es-picker-line {
+  font-size: var(--tq-font-size-md);
+  line-height: var(--es-leading-bubble);
+}
+.es-picker-error {
+  margin: 0;
+  color: var(--tq-color-status-negative-fg);
+}
+
+/* Accent and gender. */
+.es-segments {
+  display: flex;
+  gap: var(--tq-space-1);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.es-segment {
+  flex: 1 1 auto;
+  height: var(--es-small-button-height);
+  padding: 0 var(--tq-space-1);
+  border: 1px solid var(--tq-color-border-default);
+  border-radius: var(--tq-radius-control);
+  background: transparent;
+  color: var(--tq-color-fg-muted);
+  cursor: pointer;
+  font-size: var(--tq-font-size-xs);
+}
+.es-segment[aria-pressed="true"] {
+  border-color: var(--tq-color-border-strong);
+  background: var(--tq-color-action-neutral-bg);
+  color: var(--tq-color-action-neutral-fg);
+  font-weight: var(--tq-font-weight-semibold);
+}
+
+/* The list: the only part that scrolls. */
+.es-picker-body > .es-voices {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  border-top: 1px solid var(--tq-color-border-default);
+  border-bottom: 1px solid var(--tq-color-border-default);
+}
+.es-voice-group {
+  min-width: 0;
+  margin: 0;
+  padding: var(--tq-space-1) 0;
+  border: 0;
+}
+.es-voice {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--tq-space-2) var(--tq-space-3);
+  border: 1px solid transparent;
+  border-radius: var(--tq-radius-surface);
+  cursor: pointer;
+}
+.es-voice:has(input:checked) {
+  border-color: var(--tq-color-border-strong);
+  background: var(--tq-color-bg-surface);
+}
+.es-voice:has(input:focus-visible) {
+  outline: var(--es-focus-ring-width) solid var(--tq-color-border-focus);
+  outline-offset: -2px;
+}
+.es-voice-name {
+  font-size: var(--tq-font-size-md);
+  font-weight: var(--tq-font-weight-medium);
+  line-height: var(--es-leading-bubble);
+}
+.es-voice-details {
+  color: var(--tq-color-fg-muted);
+  font-family: var(--tq-font-family-mono);
+  font-size: var(--es-text-label);
+  line-height: var(--es-leading-label);
+}
+.es-voice-text {
+  color: var(--tq-color-fg-muted);
+  font-size: var(--tq-font-size-sm);
+  line-height: var(--es-leading-body);
+}
+
+/* A short window gives the list the room: a smaller title and tighter gaps. */
+@media (max-height: 560px) {
+  .es-picker-body {
+    gap: var(--tq-space-2);
+    padding: var(--tq-space-2) 0;
+  }
+  .es-picker .es-state {
+    gap: 0;
+  }
+  .es-picker .es-state-title {
+    font-size: var(--tq-font-size-xl);
+    line-height: var(--es-leading-caption);
+  }
+}
