@@ -98,6 +98,31 @@ export function parseReview(data: unknown): Review | null {
   return { status, reason, items: items.map(parseItem).filter((i) => i !== null) };
 }
 
+/** One scenario as the window lists it (spec 0010); the bot keeps the part and the opening to itself. */
+export interface Scenario {
+  id: string;
+  name: string;
+  /** Short enough for the header. */
+  tag: string;
+}
+
+/** The default scenario, and the whole list until the bot has sent its own. */
+export const FREE_TALK: Scenario = { id: "free_talk", name: "Free talk", tag: "free talk" };
+
+function parseScenario(data: unknown): Scenario | null {
+  if (typeof data !== "object" || data === null) return null;
+  const d = data as Record<string, unknown>;
+  if (typeof d.id !== "string" || typeof d.name !== "string" || typeof d.tag !== "string") return null;
+  return { id: d.id, name: d.name, tag: d.tag };
+}
+
+/** `health.scenarios` as the list; free talk alone when it is missing, malformed, or lacks free talk. Never throws. */
+export function parseScenarios(data: unknown): Scenario[] {
+  if (!Array.isArray(data)) return [FREE_TALK];
+  const list = data.map(parseScenario).filter((s) => s !== null);
+  return list.length === data.length && list.some((s) => s.id === FREE_TALK.id) ? list : [FREE_TALK];
+}
+
 /** Media query for Reduce motion, the one source for the wave and for following the latest turn (AC-10). */
 export const REDUCE_MOTION = "(prefers-reduced-motion: reduce)";
 

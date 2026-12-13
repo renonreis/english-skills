@@ -147,6 +147,7 @@ def test_health_reports_history(monkeypatch, history, expected):
 
     from tutor_bot import server
     from tutor_bot.history import HistoryFailure
+    from tutor_bot.scenarios import scenario_choices
 
     async def ready(_config, _state):
         return readiness.READY
@@ -155,7 +156,7 @@ def test_health_reports_history(monkeypatch, history, expected):
     app = server.create_app(Config(port=7999, token="tok"), None, HistoryFailure("x") if history else None)
     with TestClient(app, base_url="http://127.0.0.1:7999") as client:
         body = client.get("/health", headers={"authorization": "Bearer tok"}).json()
-    assert body == {**readiness.READY, "history": expected}
+    assert body == {**readiness.READY, "history": expected, "scenarios": scenario_choices()}
 
 
 def test_forget_checks_again_at_once():

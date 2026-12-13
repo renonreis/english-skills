@@ -1,7 +1,7 @@
 # 0010. Practice scenarios: pick the scene before you press Start
 
 **Date**: 2026-12-12
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 

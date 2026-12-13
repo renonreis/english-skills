@@ -111,8 +111,9 @@
 }
 .es-stage-compact .es-state {
   flex-direction: row;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: var(--tq-space-3);
+  column-gap: var(--tq-space-3);
 }
 .es-stage-compact .es-state-title {
   min-width: 0;
@@ -210,6 +211,22 @@
   flex: none;
   padding-top: 2px;
   color: var(--tq-color-status-warning-fg);
+}
+
+/*
+ * The choices made before Start (spec 0010), one row each, shown only in Ready and Disconnected. There the stack and
+ * the review give up height to them, down to 96 px, so nothing leaves the smallest window.
+ */
+.es-choices {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--tq-space-2);
+  padding-bottom: var(--tq-space-2);
+}
+.es-window:has(.es-choices) .es-transcript,
+.es-window:has(.es-choices) .es-review {
+  min-height: 96px;
 }
 
 .es-actions {

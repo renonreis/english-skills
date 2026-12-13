@@ -181,8 +181,8 @@ Before starting, pick a scenario (job interview, work meeting, small talk, order
 **Done when:** you pick a scenario before starting, the tutor opens in that role and stays in it, and free talk remains the default.
 - [x] Design it (spec): `/architect practice scenarios`
 - [ ] Build it: `/develop practice scenarios`
-  - [ ] Scenarios in the bot: the list, each part's prompt and opening, the choice on the offer, saved with the talk (AC-3, AC-7, AC-9)
-  - [ ] The picker above Start, the header tag, and the state label (AC-1, AC-2, AC-8)
+  - [x] Scenarios in the bot: the list, each part's prompt and opening, the choice on the offer, saved with the talk (AC-3, AC-7, AC-9)
+  - [x] The picker above Start, the header tag, and the state label (AC-1, AC-2, AC-8)
   - [ ] The picker in Paper, the smallest window, keyboard, and `design.md` (AC-10)
   - [ ] One verify talk per scenario (AC-4, AC-5, AC-6)
 - [ ] Verify it: `/check verify practice scenarios`

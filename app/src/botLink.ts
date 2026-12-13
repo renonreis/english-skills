@@ -14,6 +14,8 @@ export interface Health {
   status: "loading" | "ready" | "missing" | "failed";
   missing: string[];
   fix: string | null;
+  /** The scenarios the bot offers (spec 0010), read with `parseScenarios`; absent when the bot did not answer. */
+  scenarios?: unknown;
 }
 
 export const POLL_MS = 500;
