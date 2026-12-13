@@ -34,7 +34,7 @@ Spec 0001 records the local stack this replaces.
 | 12 | Voice and accent picker | Release 3 | in-progress |
 | 7 | Practice scenarios | Release 4 | in-progress |
 | 8 | End of session feedback | Release 5 | in-progress |
-| 9 | Session history | Release 6 | planned |
+| 9 | Session history | Release 6 | in-progress |
 
 ## Foundations
 
@@ -167,7 +167,7 @@ List Gemini's preset voices and let you choose Sam's voice and accent, then reme
 - [ ] Build it: `/develop voice and accent picker`
   - [x] The chosen voice and accent reach Gemini, with Sam's home to match (AC-2, AC-4, AC-5, AC-8, AC-9)
   - [x] The bot lists Google's voices and saves your pick (AC-1, AC-3, AC-7, AC-11)
-  - [ ] The design in Paper: the voice button and the voice screen (AC-1, AC-10)
+  - [x] The design in Paper: the voice button and the voice screen (AC-1, AC-10)
   - [x] The window picker (AC-1, AC-2, AC-6, AC-7, AC-10)
 - [ ] Verify it: `/check verify voice and accent picker`
 Spec [0009](../specs/0009-voice-and-accent-picker/index.md) · code in `bot/`, `app/src/`
@@ -205,10 +205,13 @@ Spec [0011](../specs/0011-end-of-session-feedback/index.md) · design in Paper (
 
 ## Release 6: Look back
 
-### 9. Session history
+### 9. Session history · in-progress
 Past sessions saved on your Mac, listed by date and scenario, each opening its transcript and feedback.
 **Done when:** every finished session is saved locally, the list shows date, scenario, and length, opening one shows its transcript and feedback, and you can delete a session.
+- [ ] Design it (spec): `/architect session history`
 - [ ] Build it: `/develop session history`
+- [ ] Verify it: `/check verify session history`
+Spec [0012](../specs/0012-session-history/index.md) · design in Paper (English Skills · App UI)
 
 ## Deferred
 Out of scope for the current build pass, kept so the plan stays honest.
