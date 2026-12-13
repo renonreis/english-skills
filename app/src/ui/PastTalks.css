@@ -1,0 +1,94 @@
+/*
+ * The past talks screen (spec 0012), drawn from the Paper "History ·" artboards. It sits in the voice screen's frame
+ * (`.es-picker`); every color, font, size, and radius is a token from styles/tokens.css.
+ */
+
+.es-talks {
+  overflow-y: auto;
+  border-top: 1px solid var(--tq-color-border-default);
+  border-bottom: 1px solid var(--tq-color-border-default);
+}
+.es-talks ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.es-talks li + li {
+  border-top: 1px solid var(--tq-color-border-default);
+}
+/* The list, the review, or the transcript: the only part that scrolls. */
+.es-picker-body > .es-talks,
+.es-picker-body > .es-review,
+.es-picker-body > .es-transcript {
+  flex: 1 1 0;
+  min-height: 0;
+}
+.es-talk-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: var(--tq-space-3) var(--tq-space-1);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.es-talk-row:hover {
+  background: var(--tq-color-bg-surface);
+}
+.es-talk-row:focus-visible {
+  outline-offset: -2px;
+}
+
+/* One talk's scenario, smaller than a screen title so the review gets the room. */
+.es-picker .es-past-title {
+  font-size: var(--tq-font-size-xl);
+  line-height: var(--es-leading-caption);
+}
+
+.es-past .es-picker-message {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--tq-space-2);
+}
+.es-past-line {
+  margin: 0;
+}
+.es-past-action {
+  align-self: flex-start;
+  height: var(--es-small-button-height);
+  margin-top: var(--tq-space-2);
+  padding: 0 var(--tq-space-3);
+}
+
+.es-past-back {
+  height: var(--es-control-height);
+}
+/* Two classes, so these win over the ghost button's own width. */
+.es-actions > .es-past-back,
+.es-actions > .es-past-half {
+  flex: 1 1 0;
+}
+.es-past-question {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--tq-space-2);
+  font-size: var(--tq-font-size-sm);
+  line-height: var(--es-leading-body);
+}
+.es-past-question p {
+  margin: 0;
+}
+.es-danger-text {
+  color: var(--tq-color-status-negative-fg);
+}
+.es-danger {
+  height: var(--es-control-height);
+  border-radius: var(--tq-radius-control);
+  background: var(--tq-color-action-negative-bg);
+  color: var(--tq-color-action-negative-fg);
+}

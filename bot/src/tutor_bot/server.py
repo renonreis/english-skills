@@ -1,7 +1,8 @@
 """The bot's HTTP surface on 127.0.0.1 (specs 0001, 0004, and 0011).
 
 GET /health, POST /api/recheck, POST /api/offer, PATCH /api/offer, GET and
-POST /api/review/{talk}, GET /api/voices, and GET and PUT /api/voice. Every
+POST /api/review/{talk}, GET /api/voices, GET and PUT /api/voice, and the past
+talk routes under /api/sessions (`past.py`, spec 0012). Every
 request needs the per launch bearer token, the loopback Host, and (when a
 browser sends one) an Origin from the Tauri window. Only one talk runs at a time.
 """
@@ -27,6 +28,7 @@ from .config import Config
 from .gemini import run_session
 from .history import History, HistoryFailure, history_health
 from .logs import KeyMask
+from .past import add_past_talk_routes
 from .review import Reviews
 from .scenarios import scenario_choices, scenario_for, unknown_scenario_detail
 from .voices import VoiceCatalog, VoiceChoice, VoiceSettings, find_voice
@@ -84,7 +86,7 @@ def create_app(
     app.add_middleware(
         CORSMiddleware,
         allow_origins=TAURI_ORIGINS,
-        allow_methods=["GET", "POST", "PATCH", "PUT"],
+        allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE"],
         allow_headers=["authorization", "content-type"],
     )
 
@@ -185,5 +187,14 @@ def create_app(
         if not voice_settings.save(choice):
             raise HTTPException(status_code=500, detail="the voice could not be saved")
         return choice
+
+    async def gemini_key() -> tuple[str | None, str]:
+        """The key for a request made between talks, or (None, the `/health` code saying why not)."""
+        status = await readiness.health(config, state)
+        if status["status"] != "ready" or state.key is None:
+            return None, status["missing"][0] if status["missing"] else "gemini_down"
+        return state.key, ""
+
+    add_past_talk_routes(app, history, talk_reviews, gemini_key)
 
     return app

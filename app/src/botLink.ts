@@ -2,6 +2,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { parseReview, type Review } from "./live";
+import { parseTalk, parseTalkPage, type Talk, type TalkPage, type TalkRow } from "./pastTalks";
 import type { VoiceChoice, VoiceList } from "./voices";
 
 export interface BotInfo {
@@ -117,5 +118,55 @@ export async function saveVoice(info: BotInfo, voice: string): Promise<VoiceChoi
     return r.ok ? ((await r.json()) as VoiceChoice) : null;
   } catch {
     return null;
+  }
+}
+
+/** The bot's `detail` for a request it refused, as one code. */
+async function refusal(r: Response): Promise<string> {
+  const body = await r.json().catch(() => null);
+  return typeof body?.detail === "string" ? body.detail : "unreachable";
+}
+
+/** One page of past talks, older than `before` when given; or why there is none, as a code (spec 0012). */
+export async function fetchTalks(info: BotInfo, before?: TalkRow): Promise<TalkPage | string> {
+  const query = before ? `?before_at=${encodeURIComponent(before.startedAt)}&before_id=${before.id}` : "";
+  try {
+    const r = await fetch(botUrl(info, `/api/sessions${query}`), { headers: authHeaders(info) });
+    if (!r.ok) return await refusal(r);
+    return parseTalkPage(await r.json()) ?? "unreachable";
+  } catch {
+    return "unreachable";
+  }
+}
+
+/** One whole past talk, or null when the bot cannot give it (spec 0012). */
+export async function fetchTalk(info: BotInfo, id: number): Promise<Talk | null> {
+  try {
+    const r = await fetch(botUrl(info, `/api/sessions/${id}`), { headers: authHeaders(info) });
+    return r.ok ? parseTalk(await r.json()) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Delete a past talk; true when it is gone, also when it already was (spec 0012). */
+export async function deleteTalk(info: BotInfo, id: number): Promise<boolean> {
+  try {
+    const r = await fetch(botUrl(info, `/api/sessions/${id}`), { method: "DELETE", headers: authHeaders(info) });
+    return r.ok || r.status === 404;
+  } catch {
+    return false;
+  }
+}
+
+/** Ask for a past talk's review; how it stands now, or a failed one saying why it was not asked (spec 0012). */
+export async function writeTalkReview(info: BotInfo, id: number): Promise<Review> {
+  const failed = (reason: string): Review => ({ status: "failed", reason, items: [] });
+  try {
+    const r = await fetch(botUrl(info, `/api/sessions/${id}/review`), { method: "POST", headers: authHeaders(info) });
+    if (!r.ok) return failed(await refusal(r));
+    return parseReview(await r.json()) ?? failed("gemini_error");
+  } catch {
+    return failed("gemini_error");
   }
 }

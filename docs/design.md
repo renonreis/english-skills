@@ -42,7 +42,7 @@ The window uses your **Triquetra DS** tokens (`--tq-*`) with their dark values, 
 
 - **VoiceWave**: siriwave 2.4.0 in the classic iOS style (`ios`: five thin lines of one color), full content width. The engineer chose this style after spec 0003 had named `ios9`. Modes, one color each: idle (almost flat, gray), listening (white, follows your microphone level), thinking (blue, low and slow), speaking (light blue, follows the tutor's voice level). With Reduce motion on, it draws one still frame per state.
 - **TalkButton**: the one primary control, full width. "Start talking" with a Space chip, "Stop" with an Esc chip, a disabled look while the app cannot start. It holds focus whenever it is enabled.
-- **ChoiceRow** (spec 0010): one choice made before Start, on one line: a mono caps label on the left and a native dropdown filling the rest (`--es-choice-height`, surface fill, default border, strong on hover, a chevron). macOS draws the open list and gives it its keyboard and VoiceOver behavior. Not drawn in Paper yet.
+- **ChoiceRow** (spec 0010): one choice made before Start, on one line: a mono caps label on the left and a native dropdown filling the rest (`--es-choice-height`, surface fill, default border, strong on hover, a chevron). macOS draws the open list and gives it its keyboard and VoiceOver behavior. The artboards are the "Choices ·" row in Paper.
 - **StatusPill**: top right. Starting (informative), Ready and Connecting (neutral), Live · mm:ss (positive), Setup needed and Disconnected (warning), Mic blocked and Stopped (negative).
 - **Notice**: a boxed message in a tone. Big form: title, a mono command row with Copy, a help line (setup, failure). Compact form: icon, title, one line (echo hint, echo result), or a title with a clock and a bar (echo test running).
 - **TranscriptBubble**: the tutor talks big (plain 20/28 text, left), you talk boxed (filled bubble, right, 16/22). Variants: muted, cut off (the reply dimmed, with a CUT OFF label; the live transcript uses it for a reply you cut off), pending (three dots while your words are transcribed), and a highlight span for later features.
@@ -101,7 +101,7 @@ Feature 5 owns the tutor's behavior (spec 0005). A pause in the middle of your s
 
 ## Voice screen
 
-Picking Sam's voice and accent ([spec 0009](specs/0009-voice-and-accent-picker/index.md)). It takes the window under the header; the talk view behind it is only hidden, so it keeps its scroll. It has no Paper artboard yet.
+Picking Sam's voice and accent ([spec 0009](specs/0009-voice-and-accent-picker/index.md)). It takes the window under the header; the talk view behind it is only hidden, so it keeps its scroll. The artboards are the "Voice ·" row in Paper.
 
 Top to bottom: VOICE · **Sam's voice** · "Sam uses it from your next talk." · the accent segments · the gender segments · the list · Back and the primary button "Use this voice", disabled while the marked voice is the current one (or no voice is marked in the list shown). It opens on the current voice's accent with that voice marked, in view, and focused.
 
@@ -115,6 +115,15 @@ Top to bottom: VOICE · **Sam's voice** · "Sam uses it from your next talk." ·
 A saved voice Google no longer offers ends the talk on Disconnected with "The talk ended: Google does not offer this voice any more. Choose another voice, then press Start."
 
 Below 560 px of height the title is 20/28.
+
+## Past talks
+
+The history ([spec 0012](specs/0012-session-history/index.md)). The artboards are the "History ·" row in Paper. A ghost **History** button sits left of Start in Ready and Disconnected, and the screen it opens takes the window under the header, like the voice screen.
+
+- **The list**: HISTORY · **Past talks**, then one row per talk between two lines: the scenario (16/22 medium) over the date, time, and length (mono label). "Show older" follows the 50th row. Back fills the bottom.
+- **One talk**: the date and length label over the scenario (20/28 bold), the Review and Transcript tabs, and Back and Delete at the bottom. A saved transcript opens at its start. A talk with no review offers "Write the review".
+- **Delete** replaces the bottom buttons with "Delete this talk? This cannot be undone.", Keep it (focused), and Delete talk (negative fill).
+- **Keyboard**: Esc goes back one step; Space never starts a talk here.
 
 ## First run
 
@@ -143,4 +152,3 @@ Before a talk can start, the window takes you through what is missing, microphon
 ## Later
 
 - A light theme from Triquetra's light tokens (the names are already semantic).
-- History (feature 9, which can reuse the Transcript for a saved session) reuses these components.

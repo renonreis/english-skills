@@ -293,12 +293,13 @@ def _recover(conn: sqlite3.Connection) -> tuple[int, int]:
 
 def _list_sessions(conn: sqlite3.Connection, limit: int, before: tuple[str, int] | None) -> list[SessionSummary]:
     check_limit(limit)
-    where, args = ("WHERE (s.started_at, s.id) < (?, ?)", [*before]) if before else ("", [])
+    # A talk still being written is not listed yet (spec 0012).
+    older, args = ("AND (s.started_at, s.id) < (?, ?)", [*before]) if before else ("", [])
     rows = conn.execute(
         "SELECT s.id, s.started_at, s.ended_at, s.scenario_name, "
         "(SELECT count(*) FROM turn t WHERE t.session_id = s.id AND t.speaker = 'learner'), "
         "EXISTS (SELECT 1 FROM feedback f WHERE f.session_id = s.id) "
-        f"FROM session s {where} ORDER BY s.started_at DESC, s.id DESC LIMIT ?",
+        f"FROM session s WHERE s.ended_at IS NOT NULL {older} ORDER BY s.started_at DESC, s.id DESC LIMIT ?",
         (*args, limit),
     ).fetchall()
     return [SessionSummary(r[0], r[1], r[2], r[3], r[4], bool(r[5])) for r in rows]
@@ -408,7 +409,7 @@ class History:
         return await self._run(_end_session, session_id, ended_at, reason)
 
     async def list_sessions(self, limit: int = 50, before: tuple[str, int] | None = None) -> list[SessionSummary]:
-        """Sessions newest first, `limit` at a time; the last row's (started_at, id) as `before` gives the next page."""
+        """Ended sessions newest first, `limit` at a time; the last row's (started_at, id) as `before` pages on."""
         return await self._run(_list_sessions, limit, before)
 
     async def get_session(self, session_id: int) -> SessionRecord | None:
