@@ -41,7 +41,7 @@ The window uses your **Triquetra DS** tokens (`--tq-*`) with their dark values, 
 ## Components
 
 - **VoiceWave**: siriwave 2.4.0 in the classic iOS style (`ios`: five thin lines of one color), full content width. The engineer chose this style after spec 0003 had named `ios9`. Modes, one color each: idle (almost flat, gray), listening (white, follows your microphone level), thinking (blue, low and slow), speaking (light blue, follows the tutor's voice level). With Reduce motion on, it draws one still frame per state.
-- **TalkButton**: the one primary control, full width. "Start talking" with a Space chip, "Stop" with an Esc chip, a disabled look while the app cannot start. It holds focus whenever it is enabled.
+- **TalkButton**: the one primary control, full width. "Start talking" with a Space chip, "Stop" with an Esc chip, "Cancel" with an Esc chip while a talk connects, a disabled look while the app cannot start. The second click of a double click is ignored, so it never presses what the button just turned into. It holds focus whenever it is enabled.
 - **ChoiceRow** (spec 0010): one choice made before Start, on one line: a mono caps label on the left and a native dropdown filling the rest (`--es-choice-height`, surface fill, default border, strong on hover, a chevron). macOS draws the open list and gives it its keyboard and VoiceOver behavior. The artboards are the "Choices ·" row in Paper.
 - **StatusPill**: top right. Starting (informative), Ready and Connecting (neutral), Live · mm:ss (positive), Setup needed and Disconnected (warning), Mic blocked and Stopped (negative).
 - **Notice**: a boxed message in a tone. Big form: title, a mono command row with Copy, a help line (setup, failure). Compact form: icon, title, one line (echo hint, echo result), or a title with a clock and a bar (echo test running).
@@ -63,7 +63,7 @@ In Ready and Disconnected, and in no other state, a block of choices sits betwee
 | State | Wave | Label · title | Notice | Actions |
 |---|---|---|---|---|
 | Starting | idle, dimmed | SETUP · Getting ready | none | TalkButton disabled |
-| Connecting | idle, dimmed | the scenario's name · Connecting | none | TalkButton disabled, "Connecting…" |
+| Connecting | idle, dimmed | the scenario's name · Connecting | none | Cancel |
 | Ready | idle | the scenario's name · Ready when you are | none | Start talking |
 | Setup needed | none | SETUP · One thing is missing | warning, the fix command; the missing items listed below | TalkButton disabled |
 | Microphone blocked | none | MICROPHONE · I can't hear you | warning, where to allow it, with an Open button | Try again |
@@ -122,7 +122,7 @@ The history ([spec 0012](specs/0012-session-history/index.md)). The artboards ar
 
 - **The list**: HISTORY · **Past talks**, then one row per talk between two lines: the scenario (16/22 medium) over the date, time, and length (mono label). "Show older" follows the 50th row. Back fills the bottom.
 - **One talk**: the date and length label over the scenario (20/28 bold), the Review and Transcript tabs, and Back and Delete at the bottom. A saved transcript opens at its start. A talk with no review offers "Write the review".
-- **Delete** replaces the bottom buttons with "Delete this talk? This cannot be undone.", Keep it (focused), and Delete talk (negative fill).
+- **Delete** replaces the bottom buttons with "Delete this talk? This cannot be undone.", Delete talk (negative fill) on the left, and Keep it (focused) on the right, where Delete was, so a double click deletes nothing.
 - **Keyboard**: Esc goes back one step; Space never starts a talk here.
 
 ## First run
@@ -147,6 +147,8 @@ Before a talk can start, the window takes you through what is missing, microphon
 - Stopping, a dropped connection, or a failure resets the live view: wave at rest, clock stopped, notices cleared. The turns stay on screen after Stop or a dropped connection until the next Start (or a tutor restart) clears them; a bubble still waiting for words is removed.
 - At the smallest window (360 × 480) the header and the actions stay in place; outside a talk the stage scrolls and long commands wrap, during one only the stack scrolls.
 - VoiceOver hears each new state title once (a polite live region), never the transcript as it grows (it is a labeled region with aria-live off).
+- While a talk connects, Esc or Cancel gives up on it and goes back to Ready; Space does nothing there.
+- A button shrinks to 0.97 while pressed (160 ms), and the three waiting dots pulse in turn.
 - Motion follows the voice; with Reduce motion on, nothing moves, and following the latest turn jumps instead of scrolling smoothly.
 
 ## Later

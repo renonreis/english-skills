@@ -1,5 +1,8 @@
 """The practice scenarios: the list, each part's prompt, the choice on the offer (spec 0010)."""
 
+import asyncio
+from concurrent.futures import ThreadPoolExecutor
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -144,3 +147,81 @@ def test_small_talk_and_free_talk_live_where_the_voice_is_from():
         british = persona_prompt(scene, "en-GB")
         assert "a British person who lives in London" in british
         assert "an American who lives in Chicago" not in british
+
+
+class FakeConnection:
+    """A talk's WebRTC connection as the offer route sees it: connected or not, and closable."""
+
+    def __init__(self, connected: bool):
+        self.connected = connected
+        self.closed = asyncio.Event()
+
+    def is_connected(self) -> bool:
+        return self.connected
+
+
+@pytest.fixture(params=["closes", "stuck"])
+def two_talks(monkeypatch, request):
+    """The HTTP app where each talk stays live until its connection closes, or, when stuck, until it is cancelled."""
+    connections: list[FakeConnection] = []
+    ended: list[FakeConnection] = []
+    talks = {"connected": False, "began": False}
+
+    async def ready(_config, state):
+        state.key = "k"
+        return {"status": "ready", "missing": [], "fix": None}
+
+    async def run_session(connection, *_args, on_ready, **_kwargs):
+        if talks["began"]:
+            on_ready()
+        try:
+            await (asyncio.Event() if request.param == "stuck" else connection.closed).wait()
+        finally:
+            ended.append(connection)
+
+    class Handler(server.SmallWebRTCRequestHandler):
+        async def handle_web_request(self, request, webrtc_connection_callback):
+            connections.append(FakeConnection(talks["connected"]))
+            await webrtc_connection_callback(connections[-1])
+            return {"sdp": "a", "type": "answer", "pc_id": str(len(connections))}
+
+        async def close(self):
+            for connection in connections:
+                connection.closed.set()
+
+    monkeypatch.setattr(readiness, "health", ready)
+    monkeypatch.setattr(server, "run_session", run_session)
+    monkeypatch.setattr(server, "SmallWebRTCRequestHandler", Handler)
+    monkeypatch.setattr(server, "ABANDONED_CLOSE_SECS", 0.2)
+    with TestClient(server.create_app(CONFIG), base_url="http://127.0.0.1:7999") as client:
+        client.headers["authorization"] = "Bearer tok"
+        yield client, connections, ended, talks
+
+
+def test_a_talk_that_never_began_gives_way_to_the_next(two_talks):
+    client, connections, ended, _ = two_talks
+    offer = {"sdp": "x", "type": "offer"}
+    assert client.post("/api/offer", json=offer).status_code == 200
+    assert client.post("/api/offer", json=offer).status_code == 200
+    assert ended == [connections[0]]
+
+
+@pytest.mark.parametrize("state", ["connected", "began"])
+def test_a_connected_or_ending_talk_still_refuses_a_second_one(two_talks, state):
+    client, connections, ended, talks = two_talks
+    offer = {"sdp": "x", "type": "offer"}
+    talks[state] = True  # "began" without a connection is a talk that is ending, with its history still to save
+    assert client.post("/api/offer", json=offer).status_code == 200
+    assert client.post("/api/offer", json=offer).status_code == 409
+    assert (len(connections), ended) == (1, [])
+
+
+def test_two_offers_at_once_both_get_through(two_talks):
+    # Cancel and Start again while the first offer is still making room: the newest one must not be refused.
+    client, connections, ended, _ = two_talks
+    offer = {"sdp": "x", "type": "offer"}
+    assert client.post("/api/offer", json=offer).status_code == 200
+    with ThreadPoolExecutor(2) as pool:
+        codes = list(pool.map(lambda _: client.post("/api/offer", json=offer).status_code, range(2)))
+    assert codes == [200, 200]
+    assert ended == connections[:2]

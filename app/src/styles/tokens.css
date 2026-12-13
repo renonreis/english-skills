@@ -116,6 +116,12 @@
   --es-voice-thinking-3-rgb: 0, 49, 114;
   --es-bubble-you-bg: var(--tq-color-bg-surface);
 
+  /* Motion: the press on a button and the pulse of the waiting dots. */
+  --es-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --es-press-duration: 160ms;
+  --es-press-scale: 0.97;
+  --es-pulse-duration: 1.2s;
+
   /* Type */
   --tq-font-family-body: "Geist", -apple-system, sans-serif;
   --tq-font-family-mono: "JetBrains Mono", ui-monospace, monospace;

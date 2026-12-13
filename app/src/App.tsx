@@ -556,6 +556,20 @@ export default function App() {
     await pc?.disconnect();
   };
 
+  /** Give up on a talk that is still connecting. The mic closes first, so a connect still on its way goes no further. */
+  const cancel = async () => {
+    resetLive();
+    setTurns([]);
+    setTalk(null);
+    setPhase({ kind: "ready" });
+    const pc = client;
+    const manager = mic.current;
+    setClient(null);
+    mic.current = null;
+    await manager?.close();
+    await pc?.disconnect();
+  };
+
   const restart = async () => {
     resetLive();
     setTurns([]);
@@ -566,22 +580,24 @@ export default function App() {
     boot(await restartBot());
   };
 
-  // Space starts or stops from anywhere, once per press; Esc stops a live talk (AC-4).
+  // Space starts or stops from anywhere, once per press; Esc stops a live talk (AC-4) or cancels a connecting one,
+  // where Space does nothing, so a second press cannot undo your Start.
   // Nothing starts a talk while a first run step is on screen (spec 0008, AC-9).
   // Nor while the voice screen is open: there Esc closes it (spec 0009, AC-10). The past talks screen handles Esc
   // itself (spec 0012, AC-7).
   const keyPhase = showPicker ? "picking" : showHistory ? "history" : step ? "onboarding" : phase.kind;
-  const keyActions = useRef({ start, stop, closePicker, phase: keyPhase });
-  keyActions.current = { start, stop, closePicker, phase: keyPhase };
+  const keyActions = useRef({ start, stop, cancel, closePicker, phase: keyPhase });
+  keyActions.current = { start, stop, cancel, closePicker, phase: keyPhase };
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
-      const { start: begin, stop: end, closePicker: close, phase: kind } = keyActions.current;
+      const { start: begin, stop: end, cancel: giveUp, closePicker: close, phase: kind } = keyActions.current;
       if (e.key === "Escape") {
         if (kind === "picking") close();
-        if (kind === "live") {
+        if (kind === "live" || kind === "connecting") {
           e.preventDefault();
-          end();
+          if (kind === "live") end();
+          else giveUp();
         }
         return;
       }
@@ -592,7 +608,7 @@ export default function App() {
       if (focused instanceof HTMLSelectElement) return;
       if (kind === "ready" || kind === "disconnected") begin();
       else if (kind === "live") end();
-      else return;
+      else if (kind !== "connecting") return;
       e.preventDefault();
       swallowSpaceUp.current = focused === talkButton.current;
     };
@@ -812,10 +828,9 @@ export default function App() {
         ) : (
           <TalkButton
             ref={talkButton}
-            action={isLive ? "stop" : "start"}
-            disabled={step !== null || !(isLive || phase.kind === "ready" || phase.kind === "disconnected")}
-            label={phase.kind === "connecting" ? "Connecting…" : undefined}
-            onPress={isLive ? stop : start}
+            action={isLive ? "stop" : phase.kind === "connecting" ? "cancel" : "start"}
+            disabled={step !== null || !["ready", "disconnected", "connecting", "live"].includes(phase.kind)}
+            onPress={isLive ? stop : phase.kind === "connecting" ? cancel : start}
           />
         )}
       </footer>

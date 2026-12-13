@@ -44,6 +44,7 @@ export class LocalMicManager {
   private _botSource: MediaStreamAudioSourceNode | null = null;
   private _botAnalyser: AnalyserNode | null = null;
   private _botSamples = new Float32Array(1024);
+  private _closed = false;
 
   readonly supportsScreenShare = false;
   readonly mediaSupport = { mic: true, cam: false, screenShare: false };
@@ -60,8 +61,14 @@ export class LocalMicManager {
   }
 
   async initialize() {
+    if (this._closed) throw new Error("The talk was cancelled");
     if (this._stream) return;
-    this._stream = await navigator.mediaDevices.getUserMedia({ audio: MIC_CONSTRAINTS });
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: MIC_CONSTRAINTS });
+    if (this._closed) {
+      for (const t of stream.getTracks()) t.stop();
+      throw new Error("The talk was cancelled");
+    }
+    this._stream = stream;
     const track = this._stream.getAudioTracks()[0];
     track.enabled = this._micEnabled;
     console.info("Mic track settings", JSON.stringify(track.getSettings()));
@@ -77,6 +84,15 @@ export class LocalMicManager {
 
   async connect() {
     await this.initialize();
+  }
+
+  /**
+   * Shut this manager for good. The transport goes on connecting after a disconnect that lands while the microphone
+   * is still opening; failing here keeps the mic off and stops the offer from being sent.
+   */
+  async close() {
+    this._closed = true;
+    await this.disconnect();
   }
 
   async disconnect() {

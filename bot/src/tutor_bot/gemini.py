@@ -504,11 +504,13 @@ async def run_session(
     scenario: Scenario = FREE_TALK,
     *,
     voice: VoiceChoice,
+    on_ready: Callable[[], None] | None = None,
 ) -> None:
     """One talk on Gemini Live, behind the same WebRTC transport as before.
 
     Sam plays `scenario`'s part for the whole talk and opens it (spec 0010).
     It is saved when `history` is given, and reviewed when it ends when `reviews` is (spec 0011).
+    `on_ready` is called once the window is in the talk: from then on there is something to save.
     """
     transport = SmallWebRTCTransport(
         webrtc_connection=connection,
@@ -542,6 +544,8 @@ async def run_session(
 
     @worker.rtvi.event_handler("on_client_ready")
     async def on_client_ready(_rtvi):
+        if on_ready is not None:
+            on_ready()
         logger.info(
             f"Session started on {config.gemini_model} (voice {voice.voice}, {voice.language}, scenario {scenario.id})"
         )
