@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Builds the debug app and signs it so a rebuild keeps the microphone permission (spec 0008, AC-2).
+# Builds the debug app, signs it so a rebuild keeps the microphone permission (spec 0008, AC-2), and
+# installs it in /Applications. The build folder sits where Spotlight and launchers do not look.
 #
 # macOS remembers the permission against the app's "designated requirement". The linker's own
 # signature names the exact binary, so every rebuild would look like a new app and be asked again.
@@ -11,6 +12,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 APP="$ROOT/app/src-tauri/target/debug/bundle/macos/English Skills.app"
+INSTALLED="/Applications/English Skills.app"
 
 (cd "$ROOT/app" && pnpm tauri build --debug)
 
@@ -18,4 +20,16 @@ ID="$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$APP/Contents/Info.
 /usr/bin/codesign --force --sign - --identifier "$ID" --requirements "=designated => identifier \"$ID\"" "$APP"
 /usr/bin/codesign --verify "$APP"
 
-echo "Built. Open it with: open \"$APP\""
+# Replace only an earlier copy of this app, never another one that happens to share the name.
+if [[ -e "$INSTALLED" ]]; then
+  OTHER="$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$INSTALLED/Contents/Info.plist" 2>/dev/null || true)"
+  if [[ "$OTHER" != "$ID" ]]; then
+    echo "$INSTALLED is not this app. Move it elsewhere and run scripts/build-app again." >&2
+    exit 1
+  fi
+  rm -rf "$INSTALLED"
+fi
+/usr/bin/ditto "$APP" "$INSTALLED"
+/usr/bin/codesign --verify "$INSTALLED"
+
+echo "Built and installed. Open it from Spotlight or your launcher, or with: open \"$INSTALLED\""
