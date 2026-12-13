@@ -6,18 +6,20 @@ import { ChevronIcon } from "./icons";
 
 interface Props {
   label: string;
+  /** Keeps the label for VoiceOver only, when the choices share a row. */
+  labelHidden?: boolean;
   options: { id: string; name: string }[];
   /** The id of the picked option. */
   value: string;
   onChange: (id: string) => void;
 }
 
-/** A mono label on the left and the dropdown filling the rest of the row. */
-export function ChoiceRow({ label, options, value, onChange }: Props) {
+/** A mono label on the left, unless hidden, and the dropdown filling the rest of the row. */
+export function ChoiceRow({ label, labelHidden, options, value, onChange }: Props) {
   const id = useId();
   return (
     <div className="es-choice">
-      <label className="es-label es-choice-label" htmlFor={id}>
+      <label className={labelHidden ? "es-visually-hidden" : "es-label es-choice-label"} htmlFor={id}>
         {label}
       </label>
       <span className="es-choice-field">

@@ -118,6 +118,25 @@
   outline: var(--es-focus-ring-width) solid var(--tq-color-border-focus);
   outline-offset: -2px;
 }
+/* A voice that is not marked takes two lines: its name with where it is from, and its description cut to one. */
+.es-voice-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--tq-space-3);
+}
+.es-voice:not(:has(input:checked)) .es-voice-details,
+.es-voice:not(:has(input:checked)) .es-voice-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.es-voice:has(input:checked) .es-voice-head {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+}
 .es-voice-name {
   font-size: var(--tq-font-size-md);
   font-weight: var(--tq-font-weight-medium);
@@ -135,7 +154,7 @@
   line-height: var(--es-leading-body);
 }
 
-/* A short window gives the list the room: a smaller title and tighter gaps. */
+/* A short window gives the list the room: the title alone, smaller, and tighter gaps. */
 @media (max-height: 560px) {
   .es-picker-body {
     gap: var(--tq-space-2);
@@ -143,6 +162,10 @@
   }
   .es-picker .es-state {
     gap: 0;
+  }
+  .es-picker .es-state .es-label,
+  .es-picker .es-state-line {
+    display: none;
   }
   .es-picker .es-state-title {
     font-size: var(--tq-font-size-xl);

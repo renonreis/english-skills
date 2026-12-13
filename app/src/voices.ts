@@ -57,6 +57,10 @@ export const filterVoices = (voices: PresetVoice[], language: string, gender: Ge
 export const voiceDetails = (voice: PresetVoice) =>
   [voice.accent, voice.gender, voice.pitch && `${voice.pitch} pitch`].filter(Boolean).join(" · ");
 
+/** The short details of a voice that is not marked: where the accent is from, and the gender. */
+export const voiceSummary = (voice: PresetVoice) =>
+  [voice.accent.replace(/ English$/, ""), voice.gender].filter(Boolean).join(" · ");
+
 const NO_LIST_TEXT: Record<string, string> = {
   internet: "Gemini is not reachable. Check your internet connection.",
   gemini_down: "Gemini is not answering right now.",

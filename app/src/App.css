@@ -229,6 +229,26 @@
   min-height: 96px;
 }
 
+/* After a talk the choices share one row and the title is only read out, so the review gets the room (spec 0011). */
+.es-choices-inline {
+  flex-direction: row;
+}
+.es-choices-inline > .es-choice {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.es-choices-inline > .es-voice-row {
+  flex: 0 1 auto;
+  max-width: 46%;
+  min-width: 0;
+}
+.es-choices-inline .es-voice-button {
+  flex-basis: auto;
+}
+.es-stage-bare {
+  padding-block: 0;
+}
+
 .es-actions {
   display: flex;
   flex: none;

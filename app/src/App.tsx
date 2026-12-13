@@ -640,6 +640,13 @@ export default function App() {
   const compact =
     phase.kind === "connecting" || isLive || (step === null && afterTalk && (turns.length > 0 || talk !== null));
   const { review, retry } = useReview(info, finishedTalk);
+  // Where the Scenario dropdown is on screen, the header and the state label do not say the scenario again (spec 0010,
+  // AC-8). The voice and past talks screens cover it, so the header tag shows there.
+  const choosing = voicePhase !== null && !showPicker && !showHistory;
+  // After a talk the review needs the room: the two choices share a row, and "Ready when you are" is only read out,
+  // while a title that says something went wrong stays (spec 0011, AC-11).
+  const reviewing = voicePhase !== null && compact;
+  const quiet = reviewing && voicePhase === "ready";
   // No wave once a talk has a review: it would be a flat line taking the review's room (spec 0011, AC-11).
   const showWave =
     !finishedTalk &&
@@ -712,16 +719,19 @@ export default function App() {
       <header className="es-header">
         <div className="es-brand">
           <span className="es-app-name">English Skills</span>
-          <span className="es-tag">{scenario.tag}</span>
+          {!choosing && <span className="es-tag">{scenario.tag}</span>}
         </div>
         <StatusPill tone={pill.tone} label={pill.label} />
       </header>
 
       <main className="es-scroll">
-        <section className={`es-stage${compact ? " es-stage-compact" : ""}`}>
+        <section
+          className={`es-stage${compact ? " es-stage-compact" : ""}${quiet && !showWave ? " es-stage-bare" : ""}`}
+        >
           {showWave && <VoiceWave mode={isLive ? waveModeFor(voice) : "idle"} dim={waveDim} levelRef={level} />}
-          <div className="es-state">
-            <p className={`es-label${block.tutor ? " es-label-tutor" : ""}`}>{block.label}</p>
+          {/* Hidden, never removed: the title is a live region. */}
+          <div className={quiet ? "es-visually-hidden" : "es-state"}>
+            {!voicePhase && <p className={`es-label${block.tutor ? " es-label-tutor" : ""}`}>{block.label}</p>}
             <h1 className="es-state-title" aria-live="polite" aria-atomic="true">
               {block.title}
             </h1>
@@ -760,8 +770,14 @@ export default function App() {
       </main>
 
       {voicePhase && (
-        <div className="es-choices">
-          <ChoiceRow label="Scenario" options={scenarios} value={scenario.id} onChange={setScenarioId} />
+        <div className={`es-choices${reviewing ? " es-choices-inline" : ""}`}>
+          <ChoiceRow
+            label="Scenario"
+            labelHidden={reviewing}
+            options={scenarios}
+            value={scenario.id}
+            onChange={setScenarioId}
+          />
           <div className="es-voice-row">
             <button
               ref={voiceButton}
@@ -770,10 +786,14 @@ export default function App() {
               className="es-button es-ghost es-voice-button"
               onClick={() => setPicking(true)}
             >
-              <span className="es-label">Voice</span>
+              <span className={reviewing && voiceChoice ? "es-visually-hidden" : "es-label"}>Voice</span>
               {voiceChoice && (
                 <span className="es-voice-button-value">
-                  {voiceChoice.name} · {accentLabel(voiceChoice.language)}
+                  {voiceChoice.name}
+                  <span className={reviewing ? "es-visually-hidden" : undefined}>
+                    {" "}
+                    · {accentLabel(voiceChoice.language)}
+                  </span>
                 </span>
               )}
             </button>
