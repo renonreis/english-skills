@@ -20,8 +20,9 @@ A macOS only English tutor you talk to out loud: a Python voice bot behind a sma
 # API key when first opened; scripts/setup --key stores or replaces it from the terminal
 scripts/setup && (cd app && pnpm install)
 # Build and open the debug app (it spawns the bot; logs in ~/Library/Logs/english-skills/).
-# build-app signs it so a rebuild keeps the microphone permission (spec 0008)
-scripts/build-app && open "app/src-tauri/target/debug/bundle/macos/English Skills.app"
+# build-app signs it so a rebuild keeps the microphone permission (spec 0008), and installs it in
+# /Applications so Spotlight and launchers list it
+scripts/build-app && open "/Applications/English Skills.app"
 # Lint, format, and types (the pre-commit hooks; install them once with `uvx pre-commit install`)
 uvx pre-commit run --all-files
 # Test (CI runs these plus the window build and clippy on every push)
