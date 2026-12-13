@@ -505,12 +505,14 @@ async def run_session(
     *,
     voice: VoiceChoice,
     on_ready: Callable[[], None] | None = None,
+    on_gone: Callable[[], None] | None = None,
 ) -> None:
     """One talk on Gemini Live, behind the same WebRTC transport as before.
 
     Sam plays `scenario`'s part for the whole talk and opens it (spec 0010).
     It is saved when `history` is given, and reviewed when it ends when `reviews` is (spec 0011).
     `on_ready` is called once the window is in the talk: from then on there is something to save.
+    `on_gone` is called once the talk is over for the window: what is left is closing Gemini and saving.
     """
     transport = SmallWebRTCTransport(
         webrtc_connection=connection,
@@ -528,6 +530,8 @@ async def run_session(
             await worker.rtvi.send_server_message(data)
 
     async def cancel() -> None:
+        if on_gone is not None:
+            on_gone()
         if worker is not None:
             await worker.cancel()
 
@@ -560,7 +564,7 @@ async def run_session(
     @transport.event_handler("on_client_disconnected")
     async def on_client_disconnected(_transport, _client):
         logger.info("Client disconnected")
-        await worker.cancel()
+        await cancel()
 
     runner = WorkerRunner(handle_sigint=False)
     await runner.add_workers(worker)

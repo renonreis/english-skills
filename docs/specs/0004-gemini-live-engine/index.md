@@ -105,7 +105,7 @@ The pipeline becomes `transport.input() -> user_agg -> Gemini4LiveService -> tra
 | Endpoint or message | Method | Key inputs | Key outputs | Auth | Key errors |
 |---|---|---|---|---|---|
 | `/health` | GET | none | `{status, missing, fix}` per the table above | bearer spawn token | 401 bad token |
-| `/api/offer` | POST | SDP offer | SDP answer; starts one Gemini talk | bearer spawn token | 503 with the health body when not ready, 409 when a talk is live (one that never began, cancelled in the window, is closed to make room) |
+| `/api/offer` | POST | SDP offer | SDP answer; starts one Gemini talk | bearer spawn token | 503 with the health body when not ready, 409 while the window is in a talk (a stopped one still closing does not count, and one cancelled while connecting is closed to make room) |
 | `/api/offer` | PATCH | ICE candidates | `{status: "ok"}` | bearer spawn token | 401 |
 | RTVI server message | out | none | `{"type": "echo_suspected"}` | inside the WebRTC session | none |
 | RTVI server message | out | none | `{"type": "engine_error", "code": "gemini_quota" \| "gemini_key_invalid" \| "internet" \| "gemini_error"}` | inside the WebRTC session | none |
@@ -144,7 +144,7 @@ The pipeline becomes `transport.input() -> user_agg -> Gemini4LiveService -> tra
 **Key invariants**:
 - The API key never leaves three places: the Keychain, the `security` pipe, and the bot's memory (then the outgoing header and socket setup). No log line, `repr`, exception message, argument list, environment variable, or file holds it.
 - The bot and the window listen only on `127.0.0.1` behind the spawn token. The bot's only outside calls go to `generativelanguage.googleapis.com`: the model check and the Live socket.
-- Exactly one Gemini talk at a time (the existing 409 rule). A talk the window never got into gives its place to the next one.
+- One live talk at a time (the existing 409 rule). A stopped talk goes on closing Gemini and saving its history while the next one runs, and a talk the window never got into gives its place to the next one.
 - An expected failure is a `/health` value or an `engine_error` message, never a crash; an unknown error is logged with its text and reported as `gemini_error`.
 - Turns are Gemini's: nothing local decides when you stopped speaking.
 

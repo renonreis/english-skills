@@ -4,12 +4,14 @@ GET /health, POST /api/recheck, POST /api/offer, PATCH /api/offer, GET and
 POST /api/review/{talk}, GET /api/voices, GET and PUT /api/voice, and the past
 talk routes under /api/sessions (`past.py`, spec 0012). Every
 request needs the per launch bearer token, the loopback Host, and (when a
-browser sends one) an Origin from the Tauri window. Only one talk runs at a time.
+browser sends one) an Origin from the Tauri window. The window is in one talk at
+a time; a stopped one may still be closing when the next starts.
 """
 
 import asyncio
 import hmac
 from contextlib import asynccontextmanager
+from dataclasses import dataclass, field
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -46,6 +48,20 @@ class VoicePick(BaseModel):
     voice: str
 
 
+@dataclass(frozen=True)
+class Talk:
+    """A running talk as the offer route sees it: its connection, and how far it got."""
+
+    connection: SmallWebRTCConnection
+    began: asyncio.Event = field(default_factory=asyncio.Event)  # the window got into it: there is something to save
+    gone: asyncio.Event = field(default_factory=asyncio.Event)  # over for the window: only closing and saving is left
+
+
+def holds_the_line(began: bool, gone: bool, connected: bool) -> bool:
+    """Whether a running talk means a new one must be refused (pure)."""
+    return not gone and (began or connected)
+
+
 def create_app(
     config: Config,
     key_mask: KeyMask | None = None,
@@ -61,8 +77,8 @@ def create_app(
     voice_catalog = catalog if catalog is not None else VoiceCatalog()
     # No ICE servers: host candidates on loopback are all a local session needs.
     webrtc = SmallWebRTCRequestHandler(ice_servers=[], connection_mode=ConnectionMode.SINGLE)
-    # Each live talk's task, with its WebRTC connection and whether the window ever got into it.
-    sessions: dict[asyncio.Task, tuple[SmallWebRTCConnection, asyncio.Event]] = {}
+    # Each running talk's task, until it has closed and saved.
+    sessions: dict[asyncio.Task, Talk] = {}
     # One offer at a time: making room for a talk and starting it must not interleave with another offer doing so.
     offering = asyncio.Lock()
     allowed_hosts = {f"127.0.0.1:{config.port}", f"localhost:{config.port}"}
@@ -111,24 +127,22 @@ def create_app(
         state.forget()
         return {"status": "ok"}
 
-    async def drop_abandoned() -> None:
-        """Close a talk the window never got into, so the next one can start.
+    async def make_room() -> None:
+        """Refuse a new talk while the window is in one; else drop what it left behind, so the new one can start.
 
-        Cancel in the window while connecting leaves such a talk behind, and it would otherwise hold its place for a
-        minute. A connected talk is left alone, and so is one that began and is now ending: cancelling its task could
-        cut off the saving of its history and review.
+        A stopped talk goes on closing Gemini and saving by itself, which can take many seconds. A talk the window never
+        got into (Cancel while connecting) has nothing to save, so it is cancelled if closing does not end it.
         """
-        if any(began.is_set() or connection.is_connected() for connection, began in sessions.values()):
-            return
+        if any(
+            holds_the_line(talk.began.is_set(), talk.gone.is_set(), talk.connection.is_connected())
+            for talk in sessions.values()
+        ):
+            raise HTTPException(status_code=409, detail="a session is already live")
         await webrtc.close()
-        live = [task for task in sessions if not task.done()]
-        if not live:
-            return
-        _, stuck = await asyncio.wait(live, timeout=ABANDONED_CLOSE_SECS)
-        for task in stuck:
-            task.cancel()
-        if stuck:
-            await asyncio.wait(stuck, timeout=ABANDONED_CLOSE_SECS)
+        loop = asyncio.get_running_loop()
+        for task, talk in sessions.items():
+            if not talk.began.is_set():
+                loop.call_later(ABANDONED_CLOSE_SECS, task.cancel)
 
     @app.post("/api/offer")
     async def offer(request: Request):
@@ -138,10 +152,8 @@ def create_app(
             raise HTTPException(status_code=503, detail=status if status["status"] != "ready" else readiness.LOADING)
         body = SmallWebRTCRequest.from_dict(await request.json())
         async with offering:
-            if not body.pc_id and any(not t.done() for t in sessions):
-                await drop_abandoned()
-                if any(not t.done() for t in sessions):
-                    raise HTTPException(status_code=409, detail="a session is already live")
+            if not body.pc_id and sessions:
+                await make_room()
             scenario = scenario_for(body.request_data)
             if scenario is None:
                 raise HTTPException(status_code=422, detail=unknown_scenario_detail())
@@ -149,7 +161,7 @@ def create_app(
             async def start(connection):
                 # Read once per talk: rollovers and reconnects keep this voice.
                 voice = voice_settings.current()
-                began = asyncio.Event()
+                talk = Talk(connection)
                 task = asyncio.create_task(
                     run_session(
                         connection,
@@ -160,10 +172,11 @@ def create_app(
                         talk_reviews,
                         scenario,
                         voice=voice,
-                        on_ready=began.set,
+                        on_ready=talk.began.set,
+                        on_gone=talk.gone.set,
                     )
                 )
-                sessions[task] = (connection, began)
+                sessions[task] = talk
                 task.add_done_callback(lambda done: sessions.pop(done, None))
 
             return await webrtc.handle_web_request(body, start)

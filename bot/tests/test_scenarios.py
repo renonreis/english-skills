@@ -1,6 +1,7 @@
 """The practice scenarios: the list, each part's prompt, the choice on the offer (spec 0010)."""
 
 import asyncio
+import time
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
@@ -155,6 +156,7 @@ class FakeConnection:
     def __init__(self, connected: bool):
         self.connected = connected
         self.closed = asyncio.Event()
+        self.cancelled = False
 
     def is_connected(self) -> bool:
         return self.connected
@@ -162,20 +164,25 @@ class FakeConnection:
 
 @pytest.fixture(params=["closes", "stuck"])
 def two_talks(monkeypatch, request):
-    """The HTTP app where each talk stays live until its connection closes, or, when stuck, until it is cancelled."""
+    """The HTTP app where each talk runs until its connection closes, or, when stuck, until it is cancelled."""
     connections: list[FakeConnection] = []
     ended: list[FakeConnection] = []
-    talks = {"connected": False, "began": False}
+    talks = {"connected": False, "began": False, "gone": False}
 
     async def ready(_config, state):
         state.key = "k"
         return {"status": "ready", "missing": [], "fix": None}
 
-    async def run_session(connection, *_args, on_ready, **_kwargs):
+    async def run_session(connection, *_args, on_ready, on_gone, **_kwargs):
         if talks["began"]:
             on_ready()
+        if talks["gone"]:
+            on_gone()
         try:
             await (asyncio.Event() if request.param == "stuck" else connection.closed).wait()
+        except asyncio.CancelledError:
+            connection.cancelled = True
+            raise
         finally:
             ended.append(connection)
 
@@ -198,22 +205,41 @@ def two_talks(monkeypatch, request):
         yield client, connections, ended, talks
 
 
+def wait_until(done) -> None:
+    """Give the app's event loop, on its own thread, a moment to finish what an offer started."""
+    deadline = time.monotonic() + 2
+    while not done() and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert done()
+
+
 def test_a_talk_that_never_began_gives_way_to_the_next(two_talks):
     client, connections, ended, _ = two_talks
     offer = {"sdp": "x", "type": "offer"}
     assert client.post("/api/offer", json=offer).status_code == 200
     assert client.post("/api/offer", json=offer).status_code == 200
-    assert ended == [connections[0]]
+    wait_until(lambda: ended == [connections[0]])
 
 
 @pytest.mark.parametrize("state", ["connected", "began"])
-def test_a_connected_or_ending_talk_still_refuses_a_second_one(two_talks, state):
+def test_a_talk_the_window_is_in_refuses_a_second_one(two_talks, state):
     client, connections, ended, talks = two_talks
     offer = {"sdp": "x", "type": "offer"}
-    talks[state] = True  # "began" without a connection is a talk that is ending, with its history still to save
+    talks[state] = True
     assert client.post("/api/offer", json=offer).status_code == 200
     assert client.post("/api/offer", json=offer).status_code == 409
     assert (len(connections), ended) == (1, [])
+
+
+def test_a_stopped_talk_still_saving_does_not_delay_the_next_and_is_not_cancelled(two_talks):
+    client, connections, _, talks = two_talks
+    offer = {"sdp": "x", "type": "offer"}
+    # Stopped, yet its connection still reads as alive for a few seconds after the last ping.
+    talks.update(connected=True, began=True, gone=True)
+    assert client.post("/api/offer", json=offer).status_code == 200
+    assert client.post("/api/offer", json=offer).status_code == 200
+    time.sleep(0.4)  # past the close allowance the fixture sets
+    assert not connections[0].cancelled
 
 
 def test_two_offers_at_once_both_get_through(two_talks):
@@ -224,4 +250,4 @@ def test_two_offers_at_once_both_get_through(two_talks):
     with ThreadPoolExecutor(2) as pool:
         codes = list(pool.map(lambda _: client.post("/api/offer", json=offer).status_code, range(2)))
     assert codes == [200, 200]
-    assert ended == connections[:2]
+    wait_until(lambda: ended == connections[:2])
