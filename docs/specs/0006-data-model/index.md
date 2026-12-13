@@ -209,7 +209,7 @@ Skateboard: the first milestone is already a usable whole (every talk saved and 
 
 ## Follow-up
 
-- [ ] Feature 9 (history): add the window's routes on these functions (`GET /api/sessions`, `GET /api/sessions/{id}`, `DELETE /api/sessions/{id}`) and a window notice when `/health` says `history` is `failed`.
+- [x] Feature 9 (history, spec 0012, which says it on the History screen): add the window's routes on these functions (`GET /api/sessions`, `GET /api/sessions/{id}`, `DELETE /api/sessions/{id}`) and a window notice when `/health` says `history` is `failed`.
 - [ ] Feature 8 (feedback): decide the review's items and the minimum talk length for `too_short`, and whether the Gemini transcript is good enough to find your mistakes (it fixes some while transcribing); storing audio would need a new spec.
 - [ ] Feature 7 (scenarios): keep the scenario list in code and pass the chosen `(id, name)` to `start_session` instead of `FREE_TALK`.
 - [ ] Feature 6 (live transcript): it can show the same turns `SessionRecorder` builds; reuse its pure helpers rather than a second rule for which turn late words belong to.

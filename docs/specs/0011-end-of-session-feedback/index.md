@@ -167,5 +167,5 @@ Skateboard: the first milestone is a review you can read with `curl` and in the 
 ## Follow-up
 
 - [ ] Count, over real talks, how often the transcript hides a mistake you made. If often, design the audio review (the runner up above): your mic audio held in memory only and sent to the review model.
-- [ ] Feature 9 (history): show a saved review with `ui/Review.tsx`, fed from `get_session`; offer to write a missing or failed one.
+- [x] Feature 9 (history, spec 0012): show a saved review with `ui/Review.tsx`, fed from `get_session`; offer to write a missing or failed one.
 - [ ] Add the review request to the Network rule's list of Gemini calls in `AGENTS.md` (done with this build).

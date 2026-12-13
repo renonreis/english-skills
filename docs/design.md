@@ -116,6 +116,15 @@ A saved voice Google no longer offers ends the talk on Disconnected with "The ta
 
 Below 560 px of height the title is 20/28.
 
+## Past talks
+
+The history ([spec 0012](specs/0012-session-history/index.md)). The artboards are the "History ·" row in Paper. A ghost **History** button sits left of Start in Ready and Disconnected, and the screen it opens takes the window under the header, like the voice screen.
+
+- **The list**: HISTORY · **Past talks**, then one row per talk between two lines: the scenario (16/22 medium) over the date, time, and length (mono label). "Show older" follows the 50th row. Back fills the bottom.
+- **One talk**: the date and length label over the scenario (20/28 bold), the Review and Transcript tabs, and Back and Delete at the bottom. A saved transcript opens at its start. A talk with no review offers "Write the review".
+- **Delete** replaces the bottom buttons with "Delete this talk? This cannot be undone.", Keep it (focused), and Delete talk (negative fill).
+- **Keyboard**: Esc goes back one step; Space never starts a talk here.
+
 ## First run
 
 Before a talk can start, the window takes you through what is missing, microphone first ([spec 0008](specs/0008-onboarding/index.md)). The artboards are the "Onboarding ·" row in Paper. No wave is shown, and Space never starts a talk on these screens.
@@ -143,4 +152,3 @@ Before a talk can start, the window takes you through what is missing, microphon
 ## Later
 
 - A light theme from Triquetra's light tokens (the names are already semantic).
-- History (feature 9, which can reuse the Transcript for a saved session) reuses these components.

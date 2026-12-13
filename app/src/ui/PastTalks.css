@@ -48,6 +48,12 @@
   line-height: var(--es-leading-caption);
 }
 
+.es-past .es-picker-message {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--tq-space-2);
+}
 .es-past-line {
   margin: 0;
 }
@@ -58,12 +64,13 @@
   padding: 0 var(--tq-space-3);
 }
 
-.es-past-back,
-.es-past-half {
-  flex: 1 1 0;
-}
 .es-past-back {
   height: var(--es-control-height);
+}
+/* Two classes, so these win over the ghost button's own width. */
+.es-actions > .es-past-back,
+.es-actions > .es-past-half {
+  flex: 1 1 0;
 }
 .es-past-question {
   display: flex;

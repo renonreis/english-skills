@@ -1,7 +1,7 @@
 # 0012. Session history: past talks in the window
 
 **Date**: 2026-12-12
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 
@@ -36,7 +36,7 @@ The bot reads and deletes through `History`, which already has `list_sessions`, 
 | `GET /api/sessions?before_at=&before_id=` | `sessions` (`id`, `started_at`, `ended_at`, `scenario_name`), `more` | 503 `history_off` or `history_failed` |
 | `GET /api/sessions/{id}` | the same fields, `turns` (`seq`, `speaker`, `text`, `interrupted`), `review` (the shape of `/api/review`, or null) | 404, 503 |
 | `DELETE /api/sessions/{id}` | 204 | 404, 503 |
-| `POST /api/sessions/{id}/review` | 202, then `GET` reports `working` until it is saved | 404, 503 |
+| `POST /api/sessions/{id}/review` | 202 with the review as it stands; `GET` reports `working` until it is saved | 404, 503 (history, or why Gemini cannot be asked) |
 
 - CORS gains `DELETE`.
 - **Writing a review later** reuses `Reviews` (spec 0011) with the saved turns, the same model, rules, and 30 word minimum. A review already being written for that talk is not started twice.

@@ -67,6 +67,8 @@ export function PastTalks({ info, onBack, onDeleted }: Props) {
   const lastRow = useRef<number | null>(null);
   const focusNext = useRef<Focus | null>("back");
   const writingSince = useRef(0);
+  // The talk whose review request is on its way: asking about it now could still answer "no review".
+  const requesting = useRef<number | null>(null);
   const deleting = useRef(false);
   const screen = useRef<HTMLDivElement>(null);
 
@@ -140,7 +142,7 @@ export function PastTalks({ info, onBack, onDeleted }: Props) {
 
   // While a review is being written, ask again until it is there or the window gives up.
   useEffect(() => {
-    if (talk?.review?.status !== "working") return;
+    if (talk?.review?.status !== "working" || requesting.current === talk.id) return;
     const timer = setTimeout(() => {
       if (Date.now() - writingSince.current > REVIEW_TIMEOUT_MS)
         setTalk({ ...talk, review: { status: "failed", reason: "timeout", items: [] } });
@@ -153,8 +155,12 @@ export function PastTalks({ info, onBack, onDeleted }: Props) {
     if (!talk) return;
     const { id } = talk;
     writingSince.current = Date.now();
+    // The button that was pressed is about to go away.
+    focusNext.current = "back";
+    requesting.current = id;
     setTalk({ ...talk, review: WRITING });
     const review: Review = await writeTalkReview(info, id);
+    requesting.current = null;
     if (openId.current === id) setTalk((t) => t && { ...t, review });
   };
 

@@ -208,10 +208,10 @@ Spec [0011](../specs/0011-end-of-session-feedback/index.md) · design in Paper (
 ### 9. Session history · in-progress
 Past sessions saved on your Mac, listed by date and scenario, each opening its transcript and feedback.
 **Done when:** every finished session is saved locally, the list shows date, scenario, and length, opening one shows its transcript and feedback, and you can delete a session.
-- [ ] Design it (spec): `/architect session history`
-- [ ] Build it: `/develop session history`
+- [x] Design it (spec): `/architect session history`
+- [x] Build it: `/develop session history`
 - [ ] Verify it: `/check verify session history`
-Spec [0012](../specs/0012-session-history/index.md) · design in Paper (English Skills · App UI)
+Spec [0012](../specs/0012-session-history/index.md) · design in Paper (English Skills · App UI) · code in `bot/src/tutor_bot/past.py`, `app/src/`
 
 ## Deferred
 Out of scope for the current build pass, kept so the plan stays honest.
