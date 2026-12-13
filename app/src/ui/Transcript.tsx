@@ -8,6 +8,8 @@ import { TranscriptBubble } from "./TranscriptBubble";
 
 interface Props {
   turns: Turn[];
+  /** Start at the latest turn and stay there (a talk as it happens); false starts at the top (a saved one). */
+  follow?: boolean;
 }
 
 /** A smooth scroll that has not reported its end after this long is treated as finished. */
@@ -27,9 +29,9 @@ function TurnRow({ turn }: { turn: Turn }) {
  * The stack. It is a focusable region, so arrow keys, Page Up, and Page Down scroll it (AC-10), and it is not
  * announced while it grows (aria-live off). The Latest button sits below it, outside the scrolling part (AC-5).
  */
-export function Transcript({ turns }: Props) {
+export function Transcript({ turns, follow = true }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
-  const following = useRef(true);
+  const following = useRef(follow);
   // True while our own smooth scroll runs, so its in between positions are not read as you scrolling up.
   const autoScrolling = useRef(false);
   const settle = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -48,10 +50,10 @@ export function Transcript({ turns }: Props) {
   // A new Start empties the list: follow again from the first turn.
   useLayoutEffect(() => {
     if (turns.length === 0) {
-      following.current = true;
+      following.current = follow;
       setShowLatest(false);
     }
-  }, [turns.length]);
+  }, [turns.length, follow]);
 
   // New text or a new turn: stay at the bottom while following.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the list itself is the trigger, its text grows in place.
@@ -102,7 +104,7 @@ export function Transcript({ turns }: Props) {
         ))}
       </section>
       {showLatest && (
-        <button type="button" className="es-button es-inline es-latest" onClick={latest}>
+        <button type="button" tabIndex={0} className="es-button es-inline es-latest" onClick={latest}>
           Latest
         </button>
       )}

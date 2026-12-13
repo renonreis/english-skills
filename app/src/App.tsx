@@ -56,6 +56,7 @@ import { ChoiceRow } from "./ui/ChoiceRow";
 import { HeadphonesIcon, WarningIcon } from "./ui/icons";
 import { KeyForm } from "./ui/KeyForm";
 import { Notice } from "./ui/Notice";
+import { PastTalks } from "./ui/PastTalks";
 import { ReviewPanel, reviewAnnouncement, type View, ViewTabs } from "./ui/Review";
 import { StatusPill, type Tone } from "./ui/StatusPill";
 import { TalkButton } from "./ui/TalkButton";
@@ -223,6 +224,8 @@ export default function App() {
   // The voice the next talk uses, and whether the voice screen is open (spec 0009).
   const [voiceChoice, setVoiceChoice] = useState<VoiceChoice | null>(null);
   const [picking, setPicking] = useState(false);
+  // Whether the past talks screen is open (spec 0012).
+  const [browsing, setBrowsing] = useState(false);
   // The last `engine_error` code of this talk; Disconnected shows its line until the next Start (AC-9).
   const [engineError, setEngineError] = useState<string | null>(null);
   const [liveSince, setLiveSince] = useState<number | null>(null);
@@ -251,6 +254,8 @@ export default function App() {
   const voiceButton = useRef<HTMLButtonElement>(null);
   // Set when you leave the voice screen, so the focus goes back to its button.
   const returnToVoiceButton = useRef(false);
+  const historyButton = useRef<HTMLButtonElement>(null);
+  const returnToHistoryButton = useRef(false);
   // The Space keydown the window acted on; its keyup must not press the focused TalkButton a second time.
   const swallowSpaceUp = useRef(false);
 
@@ -405,8 +410,12 @@ export default function App() {
   // The voice can be changed between talks only: in Ready and Disconnected (spec 0009, AC-6).
   const voicePhase = step === null && (phase.kind === "ready" || phase.kind === "disconnected") ? phase.kind : null;
   const showPicker = picking && voicePhase !== null && info !== null;
+  // Past talks open between talks only, like the voice screen (spec 0012, AC-1).
+  const showHistory = browsing && voicePhase !== null && info !== null;
   useEffect(() => {
-    if (!voicePhase) setPicking(false);
+    if (voicePhase) return;
+    setPicking(false);
+    setBrowsing(false);
   }, [voicePhase]);
 
   // Read the choice for the button each time the window enters Ready or Disconnected.
@@ -431,6 +440,12 @@ export default function App() {
     returnToVoiceButton.current = true;
     setPicking(false);
   };
+
+  useEffect(() => {
+    if (showHistory || !returnToHistoryButton.current) return;
+    returnToHistoryButton.current = false;
+    historyButton.current?.focus();
+  }, [showHistory]);
 
   // One tick a second drives the session clock.
   const ticking = liveSince !== null;
@@ -553,8 +568,9 @@ export default function App() {
 
   // Space starts or stops from anywhere, once per press; Esc stops a live talk (AC-4).
   // Nothing starts a talk while a first run step is on screen (spec 0008, AC-9).
-  // Nor while the voice screen is open: there Esc closes it (spec 0009, AC-10).
-  const keyPhase = showPicker ? "picking" : step ? "onboarding" : phase.kind;
+  // Nor while the voice screen is open: there Esc closes it (spec 0009, AC-10). The past talks screen handles Esc
+  // itself (spec 0012, AC-7).
+  const keyPhase = showPicker ? "picking" : showHistory ? "history" : step ? "onboarding" : phase.kind;
   const keyActions = useRef({ start, stop, closePicker, phase: keyPhase });
   keyActions.current = { start, stop, closePicker, phase: keyPhase };
   useEffect(() => {
@@ -676,7 +692,7 @@ export default function App() {
   }
 
   return (
-    <div className={`es-window${showPicker ? " es-window-picking" : ""}`}>
+    <div className={`es-window${showPicker || showHistory ? " es-window-picking" : ""}`}>
       <header className="es-header">
         <div className="es-brand">
           <span className="es-app-name">English Skills</span>
@@ -750,6 +766,17 @@ export default function App() {
       )}
 
       <footer className="es-actions">
+        {voicePhase && (
+          <button
+            ref={historyButton}
+            type="button"
+            tabIndex={0}
+            className="es-button es-ghost"
+            onClick={() => setBrowsing(true)}
+          >
+            History
+          </button>
+        )}
         {step === "mic-ask" ? (
           <button
             ref={micButton}
@@ -800,6 +827,22 @@ export default function App() {
           onSaved={(choice) => {
             setVoiceChoice(choice);
             closePicker();
+          }}
+        />
+      )}
+
+      {showHistory && (
+        <PastTalks
+          info={info}
+          onBack={() => {
+            returnToHistoryButton.current = true;
+            setBrowsing(false);
+          }}
+          onDeleted={() => {
+            // The finished talk on the main view may be the one just deleted (spec 0012, AC-6).
+            setTalk(null);
+            setTurns([]);
+            setView("review");
           }}
         />
       )}

@@ -118,6 +118,11 @@ def learner_word_count(turns: tuple[Turn, ...]) -> int:
     return sum(len(words(t.text)) for t in turns if t.speaker == LEARNER)
 
 
+def too_short(turns: tuple[Turn, ...]) -> bool:
+    """Whether you said too little to judge, so no review is asked for (pure)."""
+    return learner_word_count(turns) < MIN_LEARNER_WORDS
+
+
 def transcript_text(turns: tuple[Turn, ...]) -> str:
     """The talk as `LEARNER:` and `SAM:` lines, one per turn with text (pure)."""
     return "\n".join(
@@ -291,7 +296,7 @@ class Reviews:
             return
         talk.key, talk.turns, talk.session_id = api_key, turns, session_id
         said = learner_word_count(turns)
-        if said < MIN_LEARNER_WORDS:
+        if too_short(turns):
             logger.info(f"Review: too short ({said} words)")
             talk.review = Review("too_short")
             # A talk with no words of yours has no saved session (spec 0006), and its id may be reused.
@@ -311,6 +316,32 @@ class Reviews:
         if talk is not None and talk.review is not None and talk.review.status == "failed":
             self._start(talk)
         return self.get(talk_id)
+
+    def for_session(self, session_id: int) -> Review | None:
+        """The review held for a saved talk, the newest first, or None (spec 0012)."""
+        for talk in reversed(self._talks.values()):
+            if talk.session_id == session_id and talk.review is not None:
+                return talk.review
+        return None
+
+    def write_saved(self, session_id: int, api_key: str, turns: tuple[Turn, ...]) -> Review:
+        """Write a saved talk's review, unless one is being written; how it stands now (spec 0012)."""
+        held = self.for_session(session_id)
+        if held is not None and held.status == "working":
+            return held
+        talk_id = f"saved-{session_id}"
+        self._talks.pop(talk_id, None)
+        self.open(talk_id)
+        self.finish(talk_id, api_key, turns, session_id)
+        return self._talks[talk_id].review or WORKING
+
+    def forget(self, session_id: int) -> None:
+        """A talk was deleted: drop its review and stop writing one (spec 0012)."""
+        for talk_id, talk in list(self._talks.items()):
+            if talk.session_id == session_id:
+                if talk.task is not None:
+                    talk.task.cancel()
+                del self._talks[talk_id]
 
     async def wait(self) -> None:
         """Wait for the reviews being written (tests)."""

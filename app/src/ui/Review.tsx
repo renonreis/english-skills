@@ -19,6 +19,8 @@ export function ViewTabs({ view, onChange }: { view: View; onChange: (view: View
         <button
           key={tab.view}
           type="button"
+          // WebKit skips buttons on Tab unless they name a tab index or macOS Keyboard navigation is on.
+          tabIndex={0}
           className="es-tab"
           aria-pressed={view === tab.view}
           onClick={() => onChange(tab.view)}
@@ -78,7 +80,7 @@ function Body({ review, onRetry }: { review: Review; onRetry: () => void }) {
       <div className="es-review-message">
         <p className="es-review-better">The review could not be written.</p>
         <p className="es-review-quote">{FAILURE_TEXT[review.reason ?? ""] ?? FAILURE_TEXT.gemini_error}</p>
-        <button type="button" className="es-button es-inline es-review-retry" onClick={onRetry}>
+        <button type="button" tabIndex={0} className="es-button es-inline es-review-retry" onClick={onRetry}>
           Try again
         </button>
       </div>
