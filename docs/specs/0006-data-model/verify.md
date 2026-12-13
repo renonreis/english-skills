@@ -26,3 +26,7 @@ DB="$HOME/Library/Application Support/english-skills/history.sqlite3"
 - In the debug app, by the user's voice: steps 1 and 2 passed (checked in the file without reading any text).
 - By the agent: steps 8 and 9 passed, and the bad path half of step 7.
 - With synthetic voice against real Gemini on a throwaway history file, without the app's window: steps 3 to 6 passed, and the probe half of step 7. They have not been repeated in the app.
+
+How the agent checked, on main at 81408b2: the test bot is the real bot with real Gemini on a throwaway history file; test talks use the synthetic `say` voice; the window check is the built window in an off screen WebKit view with the app shell and the microphone faked (setup screens from faked states). None of it is the installed app or a real voice. The agent stopped when the user asked to close the checks, so unticked steps have either failed, partly passed as noted, or not been run.
+
+Run again on main: steps 8 and 9 passed, and the test talks saved sessions and turns with the expected fields.

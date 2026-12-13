@@ -5,15 +5,15 @@ Build and open the debug app first: `cd app && pnpm tauri build --debug && open 
 
 ## UI / manual
 - [x] Talk for a few turns and make some mistakes on purpose ("Yesterday I go to the beach", "I am very interesting in music", "My sister have three kids"), then press Stop → the Review tab shows "Writing your review…", then items within 30 s → AC-1
-- [ ] Read each item against the Transcript tab → "You said" holds words that are in one of your bubbles, the better version differs, groups are Mistakes, Useful phrases, New words → AC-2
-- [ ] Count the mistakes you made on purpose that the transcript already shows fixed → note the number here; this is the limit in AC-9, and the input for the audio review follow up → AC-9
-- [ ] Scroll to the end of the review → the line about Gemini's transcript → AC-9
+- [x] Read each item against the Transcript tab → "You said" holds words that are in one of your bubbles, the better version differs, groups are Mistakes, Useful phrases, New words → AC-2 _(agent, 2026-12-12: window check)_
+- [ ] Count the mistakes you made on purpose that the transcript already shows fixed → note the number here; this is the limit in AC-9, and the input for the audio review follow up → AC-9 _(agent, 2026-12-12, open: with the synthetic voice the transcript fixed some ("I finish" came out "I finished", "I work" came out "I worked"); count it with your own voice)_
+- [x] Scroll to the end of the review → the line about Gemini's transcript → AC-9 _(agent, 2026-12-12: window check)_
 - [x] Press Transcript, then Review → the stack as before, then the same review → AC-8
 - [x] Press Start, say only "Hi, I'm fine", press Stop → "This talk was too short to review." at once → AC-3
 - [ ] Talk, turn the Mac's internet off, press Stop → the failure line about the internet with Try again; turn it on, press Try again → the review → AC-5
-- [ ] Press Stop, then Start at once while the review is being written → the new talk connects and the old review is gone → AC-7
+- [ ] Press Stop, then Start at once while the review is being written → the new talk connects and the old review is gone → AC-7 _(agent, 2026-12-12, open: partly: the new talk connected with the old review gone, but that review had already failed on the free tier limit)_
 - [ ] Talk, turn the internet off until the window shows Disconnected, turn it back on → the Review tab is there (with items, or a failure and Try again) → AC-10
-- [ ] Resize to 360 × 480 with a long review on screen → header, tabs, and Start stay in place, the review scrolls and is at least 160 px tall → AC-11
+- [x] Resize to 360 × 480 with a long review on screen → header, tabs, and Start stay in place, the review scrolls and is at least 160 px tall → AC-11 _(agent, 2026-12-12: window check: the review was 171 px. Spec 0010 and design.md allow 96 px outside a talk, below the 160 px written here)_
 - [ ] With the keyboard only: Tab to Transcript and Review and press each, Tab into the review and use Arrow and Page keys, then Space → a new talk starts → AC-11
 - [ ] With VoiceOver on, press Stop → "Writing your review" and then the result are each announced once → AC-11
 
@@ -29,9 +29,11 @@ Build and open the debug app first: `cd app && pnpm tauri build --debug && open 
 ## Value sourcing
 - [ ] The reviewed text is the turns the window showed → the reading step (vary: a talk where you cut Sam off)
 - [ ] Which review is on screen comes from the last talk id → the Start at once step (vary: two short talks in a row, each showing its own)
-- [ ] The 30 word rule → the short talk step (vary: one long sentence of 35 words, and expect a review)
+- [x] The 30 word rule → the short talk step (vary: one long sentence of 35 words, and expect a review) _(agent, 2026-12-12: test bot: one sentence of 34 words got a review)_
 - [ ] The failure line comes from the bot's reason → the internet step
 
 ## Results, 2026-12-12
 
 Ticked steps passed: the manual ones by the user in the debug app, the commands by the agent (the history query without reading any text). The other steps have not been run. The user saw that "You said" matched their bubbles; the rest of that reading step was not checked.
+
+How the agent checked, on main at 81408b2: the test bot is the real bot with real Gemini on a throwaway history file; test talks use the synthetic `say` voice; the window check is the built window in an off screen WebKit view with the app shell and the microphone faked (setup screens from faked states). None of it is the installed app or a real voice. The agent stopped when the user asked to close the checks, so unticked steps have either failed, partly passed as noted, or not been run.

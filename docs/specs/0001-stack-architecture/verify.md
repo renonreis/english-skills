@@ -49,3 +49,7 @@ _Steps derived from spec 0001 acceptance criteria and the latency update. `/chec
 ## Acceptance-criteria coverage
 - AC-1 … app opens to Ready · AC-2 … quit stops the bot · AC-3 … Ollama missing and recovery · AC-4 … microphone prompt and blocked state · AC-5 … loopback and 401 · AC-6 … echo test · AC-7 … 10 minute memory
 - Latency budget … `scripts/probe/run` and one session of at least 10 turns of your voice, held turns bounded apart · Turn end revision … held tag, Smart Turn wait, summary on the probe and app logs, probe trap · Value sourcing rows: STT engine (whisper fallback), health (stt_model, ollama), private Ollama (port, settings, cache off), speak early (aggregator cases, cap), speak (markdown filter, engine, Phonon fallback), PhononTTSService contract, turn timing log (every probe run) · Smart Turn wait revision … the 2.0 s wait, resumed pauses on the timing line and in the summary, the 1.5 s and 2.0 s budget for the default engines · Smart Turn wait raise … the 2.5 s wait, the voice step with word searches
+
+## Results, 2026-12-12
+
+The one open step measures the local speech stack, which spec 0004 removed: it can no longer be run.
