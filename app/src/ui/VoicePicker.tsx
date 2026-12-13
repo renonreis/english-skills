@@ -15,6 +15,7 @@ import {
   sameVoice,
   type VoiceChoice,
   voiceDetails,
+  voiceSummary,
 } from "../voices";
 import "./VoicePicker.css";
 
@@ -73,6 +74,8 @@ export function VoicePicker({ info, onSaved, onBack }: Props) {
   const [round, setRound] = useState(0);
   const saving = useRef(false);
   const list = useRef<HTMLFormElement>(null);
+  // Where the row you just picked sat in the list, so it can stay there as the rows around it change height.
+  const anchor = useRef<number | null>(null);
   const backButton = useRef<HTMLButtonElement>(null);
   const retryButton = useRef<HTMLButtonElement>(null);
 
@@ -110,6 +113,18 @@ export function VoicePicker({ info, onSaved, onBack }: Props) {
     const row = el.querySelector<HTMLInputElement>("input:checked")?.parentElement;
     el.scrollTop = row ? row.offsetTop - (el.clientHeight - row.offsetHeight) / 2 : 0;
   }, [load, accent, gender]);
+
+  // The marked row opens and the one before it closes: keep the new one where it was, then show all of it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: marked is the trigger.
+  useLayoutEffect(() => {
+    const el = list.current;
+    const row = el?.querySelector<HTMLInputElement>("input:checked")?.parentElement;
+    if (!el || !row || anchor.current === null) return;
+    el.scrollTop = row.offsetTop - anchor.current;
+    anchor.current = null;
+    const below = row.offsetTop + row.offsetHeight - el.scrollTop - el.clientHeight;
+    if (below > 0) el.scrollTop += Math.min(below, row.offsetTop - el.scrollTop);
+  }, [marked]);
 
   // The keyboard starts where you are: the marked voice, or the button the state offers.
   useEffect(() => {
@@ -171,10 +186,18 @@ export function VoicePicker({ info, onSaved, onBack }: Props) {
                       className="es-visually-hidden"
                       value={voice.id}
                       checked={marked === voice.id}
-                      onChange={() => setMarked(voice.id)}
+                      onChange={(e) => {
+                        const row = e.currentTarget.parentElement;
+                        if (row && list.current) anchor.current = row.offsetTop - list.current.scrollTop;
+                        setMarked(voice.id);
+                      }}
                     />
-                    <span className="es-voice-name">{voice.name}</span>
-                    <span className="es-voice-details">{voiceDetails(voice)}</span>
+                    <span className="es-voice-head">
+                      <span className="es-voice-name">{voice.name}</span>
+                      <span className="es-voice-details">
+                        {marked === voice.id ? voiceDetails(voice) : voiceSummary(voice)}
+                      </span>
+                    </span>
                     <span className="es-voice-text">{voice.description}</span>
                   </label>
                 ))}

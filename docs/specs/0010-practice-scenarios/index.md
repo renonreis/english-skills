@@ -23,7 +23,7 @@ Before you press Start you pick what to practice: Free talk, Job interview, Work
 - **AC-5 (stays in the part)**: In a talk of at least 6 of your turns in each scenario, including one remark that has nothing to do with the scene, every reply of Sam's fits the part, the off scene remark gets a short answer in character and a step back into the scene, and Sam never talks about the practice itself.
 - **AC-6 (the tutor's rules still hold)**: In the scenario talks, at least one in three of your turns with a grammar or word choice mistake is recast in Sam's next reply, no reply is over 40 words, and no reply says "correct", "mistake", or "grammar".
 - **AC-7 (saved with the talk)**: A saved session has the chosen `scenario_id` and `scenario_name`, and `prompt` `persona_v5`.
-- **AC-8 (the window says which scene)**: The header tag shows the selected scenario's short name (`free talk`, `interview`, `meeting`, `small talk`, `café`), and the state label shows its full name in Connecting, Ready, and Disconnected. While a talk is live the tag is the talk's own scenario.
+- **AC-8 (the window says which scene, once)**: In Ready and Disconnected the Scenario dropdown names it, so the header tag and the state label are not shown. In every other state, and on the voice and past talks screens, the header tag shows the selected scenario's short name (`free talk`, `interview`, `meeting`, `small talk`, `café`), and in Connecting the state label shows its full name. While a talk is live the tag is the talk's own scenario.
 - **AC-9 (a bad or missing choice)**: An offer with no scenario runs free talk. An offer with a scenario id the bot does not know gets HTTP 422 naming the valid ids, and no talk starts. The log line that starts a session names the scenario id.
 - **AC-10 (keyboard and small window)**: The control is reached with Tab, named "Scenario" to VoiceOver, and opened and changed with the keyboard; Space on it opens the list and does not start a talk. At 360 × 480 with no talk turns on screen, the header, the picker, and Start are all visible without scrolling; after a talk, with the engine error line showing, they still are and the stack is at least 96 px tall.
 
@@ -146,9 +146,9 @@ Restart the tutor ─▶ scenarioId kept; an id the new list lacks falls back to
 `request_data` is an object where each choice before Start is one key: this spec reads `scenario` only and ignores the rest, so the voice picker can add its own key beside it.
 
 **Screen** (`App.tsx`, `App.css`):
-- A block `.es-choices` sits between `main` and the actions row, shown in `ready` and `disconnected` (with or without turns on screen). It holds one `ChoiceRow` per choice: a mono caps label on the left, the dropdown filling the rest, `--es-choice-height` 32 px, `--tq-space-2` between rows and above Start. Scenario is the first row; a voice row goes under it.
-- The header tag shows the selected scenario's `tag` in every state.
-- The state label in `connecting`, `ready`, and `disconnected` shows the selected scenario's `name`; live labels stay YOU and TUTOR.
+- A block `.es-choices` sits between `main` and the actions row, shown in `ready` and `disconnected` (with or without turns on screen). It holds one `ChoiceRow` per choice: a mono caps label on the left, the dropdown filling the rest, `--es-choice-height` 32 px, `--tq-space-2` between rows and above Start. Scenario is the first row; a voice row goes under it. After a talk, while there is something to read back, the two share one row and the Scenario label is for VoiceOver only.
+- The header tag shows the selected scenario's `tag`, except in Ready and Disconnected, where the dropdown is on screen.
+- The state label in `connecting` shows the selected scenario's `name`; `ready` and `disconnected` have no label; live labels stay YOU and TUTOR.
 - The window's Space handler leaves Space alone when a `select` has focus, as it already does for another button. Start keeps taking focus as today; choosing an option does not move focus.
 - In `ready` and `disconnected` the transcript's minimum height is 96 px; while connecting and live it stays 160 px (spec 0007, AC-6).
 
