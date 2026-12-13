@@ -4,7 +4,8 @@ GET /health, POST /api/recheck, POST /api/offer, PATCH /api/offer, GET and
 POST /api/review/{talk}, GET /api/voices, GET and PUT /api/voice, and the past
 talk routes under /api/sessions (`past.py`, spec 0012). Every
 request needs the per launch bearer token, the loopback Host, and (when a
-browser sends one) an Origin from the Tauri window. Only one talk runs at a time.
+browser sends one) an Origin from the Tauri window. The window is in one talk at
+a time; a stopped one may still be closing when the next starts.
 """
 
 import asyncio
