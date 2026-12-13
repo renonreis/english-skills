@@ -497,3 +497,40 @@
 .es-wave-dim {
   opacity: var(--es-wave-dim);
 }
+
+/*
+ * Motion (design.md): a press answers at once, and the three dots pulse in turn so a wait never looks frozen. With
+ * Reduce motion on, nothing moves.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  .es-button,
+  .es-tab,
+  .es-segment {
+    transition: transform var(--es-press-duration) var(--es-ease-out);
+  }
+  .es-button:active:not(:disabled),
+  .es-tab:active,
+  .es-segment:active {
+    transform: scale(var(--es-press-scale));
+  }
+  .es-dot {
+    animation: es-pulse var(--es-pulse-duration) ease-in-out infinite;
+  }
+  .es-dot:nth-child(2) {
+    animation-delay: 0.15s;
+  }
+  .es-dot:nth-child(3) {
+    animation-delay: 0.3s;
+  }
+}
+
+@keyframes es-pulse {
+  0%,
+  60%,
+  100% {
+    opacity: 0.3;
+  }
+  30% {
+    opacity: 1;
+  }
+}

@@ -14,6 +14,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from pipecat.transports.smallwebrtc.connection import SmallWebRTCConnection
 from pipecat.transports.smallwebrtc.request_handler import (
     ConnectionMode,
     IceCandidate,
@@ -32,6 +33,9 @@ from .past import add_past_talk_routes
 from .review import Reviews
 from .scenarios import scenario_choices, scenario_for, unknown_scenario_detail
 from .voices import VoiceCatalog, VoiceChoice, VoiceSettings, find_voice
+
+# How long a talk that never began gets to close before its task is cancelled.
+ABANDONED_CLOSE_SECS = 3.0
 
 TAURI_ORIGINS = ["tauri://localhost", "http://tauri.localhost", "http://localhost:1420"]
 
@@ -57,7 +61,10 @@ def create_app(
     voice_catalog = catalog if catalog is not None else VoiceCatalog()
     # No ICE servers: host candidates on loopback are all a local session needs.
     webrtc = SmallWebRTCRequestHandler(ice_servers=[], connection_mode=ConnectionMode.SINGLE)
-    sessions: set[asyncio.Task] = set()
+    # Each live talk's task, with its WebRTC connection and whether the window ever got into it.
+    sessions: dict[asyncio.Task, tuple[SmallWebRTCConnection, asyncio.Event]] = {}
+    # One offer at a time: making room for a talk and starting it must not interleave with another offer doing so.
+    offering = asyncio.Lock()
     allowed_hosts = {f"127.0.0.1:{config.port}", f"localhost:{config.port}"}
 
     @asynccontextmanager
@@ -104,6 +111,25 @@ def create_app(
         state.forget()
         return {"status": "ok"}
 
+    async def drop_abandoned() -> None:
+        """Close a talk the window never got into, so the next one can start.
+
+        Cancel in the window while connecting leaves such a talk behind, and it would otherwise hold its place for a
+        minute. A connected talk is left alone, and so is one that began and is now ending: cancelling its task could
+        cut off the saving of its history and review.
+        """
+        if any(began.is_set() or connection.is_connected() for connection, began in sessions.values()):
+            return
+        await webrtc.close()
+        live = [task for task in sessions if not task.done()]
+        if not live:
+            return
+        _, stuck = await asyncio.wait(live, timeout=ABANDONED_CLOSE_SECS)
+        for task in stuck:
+            task.cancel()
+        if stuck:
+            await asyncio.wait(stuck, timeout=ABANDONED_CLOSE_SECS)
+
     @app.post("/api/offer")
     async def offer(request: Request):
         status = await readiness.health(config, state)
@@ -111,24 +137,36 @@ def create_app(
         if status["status"] != "ready" or key is None:
             raise HTTPException(status_code=503, detail=status if status["status"] != "ready" else readiness.LOADING)
         body = SmallWebRTCRequest.from_dict(await request.json())
-        if not body.pc_id and any(not t.done() for t in sessions):
-            raise HTTPException(status_code=409, detail="a session is already live")
-        scenario = scenario_for(body.request_data)
-        if scenario is None:
-            raise HTTPException(status_code=422, detail=unknown_scenario_detail())
+        async with offering:
+            if not body.pc_id and any(not t.done() for t in sessions):
+                await drop_abandoned()
+                if any(not t.done() for t in sessions):
+                    raise HTTPException(status_code=409, detail="a session is already live")
+            scenario = scenario_for(body.request_data)
+            if scenario is None:
+                raise HTTPException(status_code=422, detail=unknown_scenario_detail())
 
-        async def start(connection):
-            # Read once per talk: rollovers and reconnects keep this voice.
-            voice = voice_settings.current()
-            task = asyncio.create_task(
-                run_session(
-                    connection, config, key, state.hold_quota, recorder_history, talk_reviews, scenario, voice=voice
+            async def start(connection):
+                # Read once per talk: rollovers and reconnects keep this voice.
+                voice = voice_settings.current()
+                began = asyncio.Event()
+                task = asyncio.create_task(
+                    run_session(
+                        connection,
+                        config,
+                        key,
+                        state.hold_quota,
+                        recorder_history,
+                        talk_reviews,
+                        scenario,
+                        voice=voice,
+                        on_ready=began.set,
+                    )
                 )
-            )
-            sessions.add(task)
-            task.add_done_callback(sessions.discard)
+                sessions[task] = (connection, began)
+                task.add_done_callback(lambda done: sessions.pop(done, None))
 
-        return await webrtc.handle_web_request(body, start)
+            return await webrtc.handle_web_request(body, start)
 
     @app.patch("/api/offer")
     async def ice(request: Request):

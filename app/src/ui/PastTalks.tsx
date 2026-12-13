@@ -306,6 +306,16 @@ export function PastTalks({ info, onBack, onDeleted }: Props) {
             </p>
           )}
           <div className="es-actions">
+            {/* Keep it sits where Delete was, so a double click on Delete deletes nothing. */}
+            <button
+              type="button"
+              tabIndex={0}
+              aria-describedby="es-delete-question"
+              className="es-button es-past-half es-danger"
+              onClick={remove}
+            >
+              Delete talk
+            </button>
             <button
               type="button"
               tabIndex={0}
@@ -315,15 +325,6 @@ export function PastTalks({ info, onBack, onDeleted }: Props) {
               onClick={keep}
             >
               Keep it
-            </button>
-            <button
-              type="button"
-              tabIndex={0}
-              aria-describedby="es-delete-question"
-              className="es-button es-past-half es-danger"
-              onClick={remove}
-            >
-              Delete talk
             </button>
           </div>
         </footer>
